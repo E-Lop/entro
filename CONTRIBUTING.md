@@ -121,6 +121,8 @@ Se preferisci usare Chrome gia' installato invece del browser scaricato da Playw
 E2E_BROWSER_CHANNEL=chrome npm run test:e2e
 ```
 
+**Se una PR cambia l'URL o il metodo di una chiamata del client**, prima di aprirla si cercano in `tests/e2e` gli spec che intercettano quella chiamata con `page.route`, e si lanciano in locale (per esempio `npx playwright test <spec> --project=chromium`). Un test unitario che simula il client non si accorge che l'intercettazione non scatta più: è successo nella #184, quando un DELETE è diventato una RPC, e se n'è accorta solo la CI.
+
 ## Suite di smoke API
 
 `tests/smoke/` dice se l'app funziona contro un database vero, con due account sentinella, A e B, e senza mai una chiave `service_role`. Ha tre livelli: (a) lettura, (b) scritture reversibili sulla lista di A, (c) inviti fra A e B. Sul Supabase locale un comando solo crea le sentinelle, rimette i dati noti, lancia i tre livelli e rimette di nuovo i dati:
@@ -324,6 +326,6 @@ git push origin vX.Y.Z
 gh release create vX.Y.Z --title "vX.Y.Z — descrizione breve" --notes "..."
 ```
 
-Le note della Release riprendono la sezione del CHANGELOG, con in più il contesto che a un lettore esterno non è ovvio: perché il difetto esisteva e come è stato verificato.
+Le note della Release riprendono la sezione del CHANGELOG, con in più il contesto che a un lettore esterno non è ovvio: perché il difetto esisteva e come è stato verificato. Descrivono ciò che è cambiato e fino a che punto è stato provato: «accessibile», «pienamente accessibile» o «conforme» non si scrivono senza una prova che lo sostenga.
 
 > L'app nativa (`entro-mobile`) usa una convenzione **diversa**: un commit `chore: release vX.Y.Z` separato su `main` e lo script `scripts/bump-version.mjs`, che allinea anche `app.json`, `ios.buildNumber` e `android.versionCode`. Non trasferire questa procedura là.

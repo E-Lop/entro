@@ -5,7 +5,7 @@ Le issue e le spec di questo repo vivono nelle **GitHub Issues** di `E-Lop/entro
 ## Operazioni
 
 - **Creare**: `gh issue create --title "..." --body "..."` (per corpi multilinea, heredoc).
-- **Leggere**: `gh issue view <numero> --comments`, prendendo anche le label.
+- **Leggere**: `gh issue view <numero> --json title,body,labels,comments`. **Non `--comments`**: fuori da un terminale (in una pipe, o lanciato da un agente) stampa solo i commenti e omette il corpo, senza avvisare. Vale anche per `gh pr view`. Riprovato con gh 2.106.0 il 1° dic 2026.
 - **Elencare**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'`, con i filtri `--label` / `--state` che servono.
 - **Commentare**: `gh issue comment <numero> --body "..."`
 - **Etichettare**: `gh issue edit <numero> --add-label "..."` / `--remove-label "..."`
@@ -27,7 +27,7 @@ Creare una issue GitHub.
 
 ## Quando una skill dice «recupera il ticket»
 
-`gh issue view <numero> --comments`.
+`gh issue view <numero> --json title,body,labels,comments`, per la ragione detta in «Operazioni».
 
 ## Convenzioni di questo repo
 
