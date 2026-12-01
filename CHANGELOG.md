@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.22.3] - 2026-12-01
+
+### Security
+- **`react-router` e `react-router-dom` passano dalla 7.18.2 alla 7.18.6, per tre advisory del 1° dicembre** ([#290](https://github.com/E-Lop/entro/issues/290)): GHSA-2rq8-3rm6-2w8f e GHSA-qhgm-jj2j-75wj (high), GHSA-mjj8-rxh9-q8f5 (moderate). Dalle advisory, Entro non risulta esposta: riguardano le modalità Framework e RSC, mentre l'app usa `<BrowserRouter>`, cioè la modalità Declarative.
+
+  La 7.18.6 controlla anche le destinazioni nel browser: `navigate()` e `<Navigate>` rifiutano un indirizzo esterno. Entro naviga solo verso percorsi interni. Le destinazioni di login, registrazione e invito, provate sulla libreria anche con codici d'invito ostili, passano tutte. Resta aperta `cross-spawn`, che aspetta la fine della quarantena.
+
 ## [1.22.2] - 2026-11-26
 
 ### Fixed
@@ -1387,7 +1394,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.22.2...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.22.3...HEAD
+[1.22.3]: https://github.com/E-Lop/entro/compare/v1.22.2...v1.22.3
 [1.22.2]: https://github.com/E-Lop/entro/compare/v1.22.1...v1.22.2
 [1.22.1]: https://github.com/E-Lop/entro/compare/v1.22.0...v1.22.1
 [1.22.0]: https://github.com/E-Lop/entro/compare/v1.21.1...v1.22.0
