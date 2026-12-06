@@ -62,14 +62,26 @@ export const ACCEPTED = {
   'GHSA-3g3m-2fjr-6pw4': {
     issue: 253,
     package: 'glob',
-    patched: ['14.0.2'],
+    patched: ['14.0.2', '13.0.7'],
     why: 'workbox-build chiede la serie 11 e la chiama senza `signal`, che il difetto richiede',
+  },
+  'GHSA-c6wh-w8c3-cv3g': {
+    issue: 253,
+    package: 'glob',
+    patched: ['14.0.6'],
+    why: 'il codice vulnerabile (`slashRoot` nel ramo `ignore`) nasce con la 14.0.0; l’unica copia è la 11.1.0 di workbox-build, e i suoi `globIgnores` sono relativi',
   },
   'GHSA-g3hv-75wg-m249': {
     issue: 253,
     package: 'minimatch',
     patched: ['11.0.1'],
     why: 'eslint e glob 11 non accettano la 11, e forzarla svuota la precache; i pattern sono del repo',
+  },
+  'GHSA-c859-jr93-m5j4': {
+    issue: 253,
+    package: 'minimatch',
+    patched: ['11.0.8'],
+    why: 'riguarda solo `escape()`, che nessun pacchetto installato chiama, né da minimatch né da glob; la correzione è la 11.0.8, e le copie installate sono 3, 5, 9 e 10',
   },
 }
 

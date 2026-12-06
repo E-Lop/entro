@@ -100,6 +100,9 @@ jobs:
       #
       # `entro-family` è **privato**, quindi serve `ENTRO_FAMILY_TOKEN`, un PAT
       # fine-grained con il solo permesso *Contents: read* su quel repo.
+      # ⚠️ **Scade il 25 febbraio 2027**: PAT a 90 giorni, rinnovato a mano il
+      # 27 nov 2026 (#289). Quando succederà, questo passo fallirà con
+      # `Repository not found`, che non dice la causa vera.
       #
       # `conventions/` accanto a `core/` dal 9 set 2026: `englishNames.family.test.ts`
       # legge da lì `italian-words.txt`. Con lo sparse-checkout del solo `core`
@@ -123,7 +126,8 @@ jobs:
       #
       # `entro-mobile` è **privato**, quindi serve `ENTRO_MOBILE_TOKEN`, un PAT
       # fine-grained con il solo permesso *Contents: read* su quel repo.
-      # ⚠️ **Scade il 10 dicembre 2026** (90 giorni dall'11 set). Quando
+      # ⚠️ **Scade il 25 febbraio 2027**: PAT a 90 giorni, rinnovato a mano il
+      # 27 nov 2026 (#289). Quando
       # succederà, questo passo fallirà con `Repository not found` — che è il
       # messaggio sbagliato per la causa vera, e il motivo per cui la data sta
       # scritta qui invece che solo nelle impostazioni dell'account.
