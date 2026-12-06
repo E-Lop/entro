@@ -5,6 +5,16 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.22.4] - 2026-12-06
+
+### Security
+- **Il controllo settimanale delle dipendenze torna verde: `cross-spawn`, `ws` e `terser` salgono nel lock, e due advisory si aggiungono alle accettate** ([#290](https://github.com/E-Lop/entro/issues/290)). Salgono `cross-spawn` da 7.0.6 a 7.1.2, `ws` da 8.21.0 a 8.23.1 e `terser` da 5.44.1 a 5.51.4, ciascuno dentro la sua serie e pubblicato da almeno sette giorni. Così escono le tre advisory di `cross-spawn`, che riguardano solo Windows, e quelle di `ws` e `terser`. `cross-spawn` ha aspettato la fine della quarantena, senza eccezioni. Nessuno dei tre pacchetti arriva nel browser: `cross-spawn` è solo negli strumenti, `ws` lo dichiara `@supabase/realtime-js` ma non lo importa, e Vite minifica con esbuild.
+
+  Si aggiungono alle accettate, con la valutazione della [#253](https://github.com/E-Lop/entro/issues/253), `GHSA-c859-jr93-m5j4` (`minimatch`) e `GHSA-c6wh-w8c3-cv3g` (`glob`). La prima riguarda solo `escape()`, che nessun pacchetto installato chiama. Per la seconda, il codice vulnerabile nasce con `glob` 14.0.0, mentre l'unica copia installata è la 11.1.0. Per tutte e due la correzione è in una major che nessun chiamante accetta. Fra le versioni corrette di `GHSA-3g3m-2fjr-6pw4` si aggiunge la 13.0.7, che a `workbox-build` non arriva.
+
+### Changed
+- **Le scadenze dei token della CI sono di nuovo vere** ([#289](https://github.com/E-Lop/entro/issues/289)). Il commento del passo che estrae entro-mobile dava come scadenza il 10 dicembre 2026. I token sono stati rinnovati il 27 novembre per 90 giorni, e ora i due passi di checkout danno il 25 febbraio 2027. Cambiano solo righe di commento.
+
 ## [1.22.3] - 2026-12-01
 
 ### Security
@@ -1394,7 +1404,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.22.3...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.22.4...HEAD
+[1.22.4]: https://github.com/E-Lop/entro/compare/v1.22.3...v1.22.4
 [1.22.3]: https://github.com/E-Lop/entro/compare/v1.22.2...v1.22.3
 [1.22.2]: https://github.com/E-Lop/entro/compare/v1.22.1...v1.22.2
 [1.22.1]: https://github.com/E-Lop/entro/compare/v1.22.0...v1.22.1
