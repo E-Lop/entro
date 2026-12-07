@@ -121,6 +121,8 @@ supabase db push --linked
 
 Il `--linked` non è superfluo. Dalla CLI v3 questi comandi, senza flag, vanno sullo stack locale ([guida di migrazione](https://supabase.com/docs/guides/local-development/cli/migrating-to-v3)), e il push riesce sul database sbagliato senza dirlo. `--linked` porta al progetto collegato sia sulla v2 sia sulla v3; nella v3 è deprecato, e con la v4 diventa `--remote`.
 
+Per la produzione di entro questi comandi non bastano: prima del `db push` si segue [«Migrazioni in produzione»](../../CONTRIBUTING.md#migrazioni-in-produzione) in `CONTRIBUTING.md`. La procedura prevede il pre-push, il push dal ramo della PR e il giro di smoke contro la produzione dopo il push. È nata dopo un incidente in cui una migrazione verde in CI ha rotto le letture in produzione (#179). Chi pubblica entro sul proprio progetto Supabase può usare i comandi qui sopra.
+
 La catena canonica è `supabase/migrations/`. La cartella `migrations/` nella radice è un archivio delle migrazioni storiche: non va applicata.
 
 ### Edge Functions

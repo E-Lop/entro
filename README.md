@@ -204,7 +204,7 @@ Il deploy avviene su **Netlify** con build automatica ad ogni push su `main`:
 |---|---|
 | [Guida utente](docs/guides/USER_GUIDE.md) | Come si usa l'app; le sezioni sono le stesse della guida in app su `/guida` |
 | [Changelog](CHANGELOG.md) | Storico delle versioni e modifiche |
-| [Contribuire](CONTRIBUTING.md) | Setup locale, comandi di verifica, regole database, release |
+| [Contribuire](CONTRIBUTING.md) | Setup locale, comandi di verifica, regole database, migrazioni in produzione, smoke in produzione, release |
 | [Sicurezza](SECURITY.md) | Come segnalare una vulnerabilità |
 | [Design system](DESIGN.md) | Palette, tipografia, componenti |
 | [Deploy Guide](docs/guides/DEPLOY.md) | Deploy su Netlify e Supabase |
