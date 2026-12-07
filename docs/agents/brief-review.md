@@ -25,7 +25,7 @@ I revisori non leggono `CLAUDE.md` (`omitClaudeMd`). Il file di regole che gli s
 - **La forma del brief** è quella della skill `triage` (`mattpocock-skills`): Category, Summary, Current e Desired behavior, Key interfaces, Acceptance criteria verificabili uno per uno, Out of scope. I comportamenti si descrivono; gli statement esatti li sceglie l'agente.
 - **Nomi di file stabili sono ammessi** quando il progetto li nomina per sé (`CLAUDE.md`, `log.md`, `index.md`, `viewer/index.html`, `.github/workflows/ci.yml`, i nomi delle migrazioni come precedenti). Non si chiedono percorsi per i file da creare: si chiede la regola del nome.
 - **Il dominio vive in `entro-family`** (`core/` per le entità, `conventions/` per i pattern di più prodotti). Un brief non ridefinisce il dominio, lo cita. Una regola che vale per più client va nel bundle, con una PR su entro-family che segue il processo del `CLAUDE.md` di entro-family (pagina, `index.md`, `log.md`; `viewer/index.html` non si committa mai).
-- **Codice in inglese, documentazione e commenti in italiano.** I nomi dei file versionati sono codice, e li controlla `npm run test:family`, da lanciare dopo `git add`.
+- **Codice in inglese, documentazione e commenti in italiano.** I nomi dei file versionati sono codice, e li controlla `npm run test:family`, che vede anche i file nuovi non ancora aggiunti.
 - **Test oltre il caso felice**: casi limite, autorizzazioni e vincoli si provano sul backend, non solo come avviso in UI.
 - **Quello che il brief non ha misurato si scrive «non verificato»**, con un criterio che lo controlla.
 - **Nessuna azione sulla produzione**: pre-push, `db push`, tag e release sono del maintainer.

@@ -52,13 +52,21 @@ function italianWords(name: string): string[] {
   return words(name).filter((w) => ITALIAN.has(w))
 }
 
-function tracked(...globs: string[]): string[] {
-  return execFileSync('git', ['ls-files', ...globs], { cwd: ROOT, encoding: 'utf8' })
+/**
+ * I file che git non ignora: quelli nell'indice e quelli nuovi non ancora
+ * aggiunti. Senza i secondi, un file nuovo passava in locale e cadeva in CI
+ * (#294). Un file che deve restare locale si mette nel `.gitignore`.
+ */
+function notIgnored(...globs: string[]): string[] {
+  return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', ...globs], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
     .split('\n')
     .filter(Boolean)
 }
 
-const SOURCES = tracked('*.ts', '*.tsx', '*.js', '*.mjs')
+const SOURCES = notIgnored('*.ts', '*.tsx', '*.js', '*.mjs')
 
 /** I nomi che il progetto **dichiara**, con dove stanno. */
 function declarations(): { name: string; where: string }[] {
@@ -153,7 +161,7 @@ describe('i nomi sono in inglese', () => {
   })
 
   it('nessun nome di file porta una parola italiana', () => {
-    const files = tracked().map((f) => ({
+    const files = notIgnored().map((f) => ({
       name: basename(f).replace(/\.[^.]+$/, ''),
       where: f,
     }))

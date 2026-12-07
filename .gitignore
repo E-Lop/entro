@@ -77,6 +77,11 @@ PRODUCT.md
 # Clone del bundle di famiglia fatto dalla CI per il guardiano delle etichette.
 .entro-family/
 
+# Estratto di entro-mobile fatto dalla CI per i guardiani di parità. I guardiani
+# vedono anche i file non tracciati (#294): senza questa riga in CI leggerebbero
+# i file di entro-mobile come se fossero di questo repo.
+.entro-mobile/
+
 # Dump del database: contengono auth.users, cioè email e hash delle password.
 # Stava solo in .git/info/exclude, che non viaggia col repo (#123).
 backup_*.sql
