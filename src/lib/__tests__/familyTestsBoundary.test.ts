@@ -16,9 +16,9 @@ import { describe, expect, it } from 'vitest'
 const READS_SIBLINGS = /from '\.\/(familyBundle|twinSchema)'|ENTRO_FAMILY_DIR|ENTRO_MOBILE_[A-Z_]+_DIR/
 
 /**
- * Anche i test nuovi non ancora aggiunti all'indice: prima passavano in locale
- * e cadevano in CI (#294). Un file che deve restare locale si mette nel
- * `.gitignore`.
+ * I test sotto `src/` che git non ignora: quelli nell'indice e quelli nuovi non
+ * ancora aggiunti. Senza i secondi, un test nuovo passava in locale e cadeva in
+ * CI (#294). Un file che deve restare locale si mette nel `.gitignore`.
  */
 function testFiles(): string[] {
   return execSync(
