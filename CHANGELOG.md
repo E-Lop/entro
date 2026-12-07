@@ -5,6 +5,12 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.22.5] - 2026-12-07
+
+### Fixed
+- **I guardiani su nomi, email e confine dei test di famiglia vedono anche i file nuovi non ancora aggiunti** ([#294](https://github.com/E-Lop/entro/issues/294)). Elencavano i file con `git ls-files`, che restituisce solo quelli nell'indice. Così un file nuovo con un nome italiano, un indirizzo su un dominio registrabile o un test che legge i repo affiancati senza chiamarsi `*.family.test.*` passava in locale e faceva fallire la CI dopo il commit. Ora i tre guardiani usano `git ls-files --cached --others --exclude-standard`: controllano anche i file non tracciati e saltano quelli ignorati. Una bozza che deve restare locale va quindi nel `.gitignore`. Entra nel `.gitignore` anche `.entro-mobile/`, la cartella in cui la CI estrae i file di entro-mobile, altrimenti i guardiani li leggerebbero come file di questo repo. `tests/claudeSettings.test.ts` continua a usare il solo indice, perché deve controllare ciò che finisce nel repo. Provato con tre file di prova non tracciati: prima della modifica i guardiani erano verdi, dopo sono rossi e nominano il file. Con gli stessi file nel `.gitignore` sono verdi.
+- **Il commento della Edge Function delle notifiche di scadenza dice l'orario vero** ([#296](https://github.com/E-Lop/entro/issues/296)). Diceva che pg_cron la lancia alle 9:00 UTC. La migrazione `20260329_fix_cron_timezone.sql` la programma invece alle 8:00 UTC, cioè alle 9:00 ora italiana d'inverno e alle 10:00 d'estate, e nessuna migrazione successiva cambia l'orario. Ora il commento dice 8:00 UTC e nomina quella migrazione. Cambiano solo righe di commento.
+
 ## [1.22.4] - 2026-12-06
 
 ### Security
@@ -1404,7 +1410,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.22.4...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.22.5...HEAD
+[1.22.5]: https://github.com/E-Lop/entro/compare/v1.22.4...v1.22.5
 [1.22.4]: https://github.com/E-Lop/entro/compare/v1.22.3...v1.22.4
 [1.22.3]: https://github.com/E-Lop/entro/compare/v1.22.2...v1.22.3
 [1.22.2]: https://github.com/E-Lop/entro/compare/v1.22.1...v1.22.2

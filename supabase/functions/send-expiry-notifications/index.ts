@@ -13,7 +13,9 @@ serve(async (req) => {
    * Autenticazione cron job: pg_cron → Vault → Edge Function
    *
    * Flusso completo:
-   * 1. pg_cron esegue il job schedulato ogni giorno alle 9:00 UTC
+   * 1. pg_cron esegue il job schedulato ogni giorno alle 8:00 UTC (9:00 CET,
+   *    10:00 CEST). L'orario lo fissa la migrazione
+   *    supabase/migrations/20260329_fix_cron_timezone.sql
    * 2. Il job legge il shared secret da Vault:
    *      SELECT decrypted_secret FROM vault.decrypted_secrets
    *      WHERE name = 'cron_secret' LIMIT 1

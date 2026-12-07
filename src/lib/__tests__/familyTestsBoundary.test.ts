@@ -15,8 +15,16 @@ import { describe, expect, it } from 'vitest'
 /** Cosa rivela un test che legge i repo affiancati: gli helper, o le variabili che puntano là. */
 const READS_SIBLINGS = /from '\.\/(familyBundle|twinSchema)'|ENTRO_FAMILY_DIR|ENTRO_MOBILE_[A-Z_]+_DIR/
 
+/**
+ * Anche i test nuovi non ancora aggiunti all'indice: prima passavano in locale
+ * e cadevano in CI (#294). Un file che deve restare locale si mette nel
+ * `.gitignore`.
+ */
 function testFiles(): string[] {
-  return execSync("git ls-files 'src/**/*.test.ts' 'src/**/*.test.tsx'", { encoding: 'utf8' })
+  return execSync(
+    "git ls-files --cached --others --exclude-standard 'src/**/*.test.ts' 'src/**/*.test.tsx'",
+    { encoding: 'utf8' }
+  )
     .split('\n')
     .filter(Boolean)
     .filter((f) => !f.endsWith('familyTestsBoundary.test.ts'))

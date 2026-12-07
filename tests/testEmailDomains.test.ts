@@ -9,8 +9,10 @@
  * vieta di registrare `.test` (§6.2) ed `example.`, `example.com`,
  * `example.net`, `example.org` (§6.5), con i loro sottodomini.
  *
- * I file si prendono da `git ls-files`: un file nuovo non aggiunto all'indice
- * passa in locale e cade in CI, quindi si aggiunge prima di fidarsi del verde.
+ * I file si prendono da `git ls-files --cached --others --exclude-standard`:
+ * anche quelli nuovi non ancora aggiunti all'indice, che prima passavano in
+ * locale e cadevano in CI (#294). Un file che deve restare locale si mette nel
+ * `.gitignore`.
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -55,7 +57,7 @@ function unreservedAddresses(source: string): string[] {
 }
 
 function scannedFiles(): string[] {
-  return execFileSync('git', ['ls-files', 'scripts/**', 'tests/**', 'supabase/tests/**', '*.test.*', '*.spec.*'], {
+  return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'scripts/**', 'tests/**', 'supabase/tests/**', '*.test.*', '*.spec.*'], {
     encoding: 'utf8',
   })
     .split('\n')
