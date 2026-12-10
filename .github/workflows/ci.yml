@@ -333,14 +333,18 @@ jobs:
       # nasconderebbe.
       #
       # I container si trovano dall'etichetta che la CLI mette su ognuno,
-      # `com.supabase.cli.project` (`internal/utils/docker.go` della CLI
-      # 2.108.0), e non da nomi scritti a mano: senza `project_id` in
+      # `com.supabase.cli.project` (`apps/cli-go/internal/utils/docker.go`
+      # della CLI 2.108.0), e non da nomi scritti a mano: senza `project_id` in
       # `config.toml` i nomi dipendono dalla cartella. Le tracce vengono da
       # `trace: 'on-first-retry'` di `playwright.config.ts`.
       #
       # entro è pubblico, e l'artifact lo scarica chiunque abbia accesso in
       # lettura alla repo. Nel job non ci sono secret di produzione: le chiavi
       # sono quelle dello stack locale, e la password degli E2E è già nel repo.
+      # Sul primo artifact (corsa 48585831300, PR #304) non c'erano token di
+      # GitHub né `sb_secret_`; `service_role` compare solo come nome di ruolo
+      # nei log di auth, db, storage e realtime; il riferimento del progetto di
+      # produzione solo nel commento di una migrazione, già pubblico qui.
       #
       # La raccolta non rende verde niente: il job è già rosso quando parte, e
       # se la raccolta stessa fallisce il caricamento parte lo stesso.
@@ -358,7 +362,9 @@ jobs:
             exit 1
           fi
           for name in $names; do
-            docker logs --timestamps "$name" > "$dir/containers/$name.log" 2>&1
+            # Un container che non risponde non deve togliere i log degli altri.
+            docker logs --timestamps "$name" > "$dir/containers/$name.log" 2>&1 \
+              || echo "::warning::docker logs non ha risposto per $name"
           done
           ls -l "$dir" "$dir/containers"
 
