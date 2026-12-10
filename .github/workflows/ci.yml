@@ -321,7 +321,15 @@ jobs:
       - name: Suite di smoke nel browser
         run: npm run smoke:browser:local
 
+      # Un limite sul passo, sotto quello del job (#292): un passo che scade
+      # risulta fallito, e la raccolta qui sotto parte; un job che scade invece
+      # è annullato, `failure()` è falso e non si raccoglie niente
+      # (`StepsRunner.cs` di actions/runner, letto il 10 dic 2026). Il 10 dic i
+      # passi prima di questo hanno impiegato 4 min 43 s e questo 3 min 24 s:
+      # con 9 minuti la raccolta parte entro i 16 del job finché i passi prima
+      # restano sotto i 6 min e mezzo circa.
       - name: Run Playwright E2E
+        timeout-minutes: 9
         run: npm run test:e2e
 
       # Quando un passo di questo job fallisce, i log dei container Supabase e il
