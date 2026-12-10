@@ -13,9 +13,9 @@
  * autenticata con quel token. Nella risposta, l'intestazione
  * `github-authentication-token-expiration` dà la scadenza del token che ha
  * fatto la richiesta. L'intestazione **non è documentata** (pagine lette nel
- * workflow), quindi la forma letta è quella osservata: `2027-02-25 15:32:11
- * UTC` il 27 nov 2026. Si accetta anche uno scostamento numerico al posto di
- * `UTC`; ogni altra forma è rossa, e il log mostra il valore.
+ * workflow), quindi si legge solo la forma osservata: `2027-02-25 15:32:11
+ * UTC`, il 27 nov e il 10 dic 2026. Ogni altra forma è rossa, e il log
+ * mostra il valore.
  *
  * ## Il contratto
  *
@@ -28,11 +28,18 @@
  *
  * Ogni token ha la sua riga nel log, rosso o verde, e un token rosso non
  * nasconde l'altro. Nel log non va mai il valore di un token: si stampano il
- * nome del secret, la data e i giorni.
+ * nome del secret, la data e i giorni. Di un'eccezione di `fetch` si stampa
+ * solo il codice, mai il testo: con un valore malformato Node mette nel testo
+ * l'intestazione `Authorization` intera.
  *
  * Lo stesso controllo vive in entro-mobile, con il suo elenco
- * (E-Lop/entro-mobile#375).
+ * (E-Lop/entro-mobile#375): comportamento e messaggi sono gli stessi, cambia
+ * solo `TOKENS`. La logica in comune è un centinaio di righe: non abbastanza
+ * per un pacchetto condiviso.
  */
+
+import { realpathSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -49,24 +56,18 @@ export const TOKENS = [
 ]
 
 const EXPIRATION_HEADER = 'github-authentication-token-expiration'
-const EXPIRATION_FORM = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) (UTC|[+-]\d{4})$/
+const EXPIRATION_PATTERN = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) UTC$/
 
 /** La data dell'intestazione, o `null` se manca o ha una forma che non si conosce. */
 export function parseExpiration(value) {
-  const match = EXPIRATION_FORM.exec(value ?? '')
+  const match = EXPIRATION_PATTERN.exec(value ?? '')
   if (!match) return null
-  const [, year, month, day, hour, minute, second, zone] = match
-  const fields = [year, month, day, hour, minute, second].map(Number)
-  const local = Date.UTC(fields[0], fields[1] - 1, fields[2], fields[3], fields[4], fields[5])
+  const [year, month, day, hour, minute, second] = match.slice(1).map(Number)
+  const expiry = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
   // Date.UTC accetta il 30 febbraio e lo porta a marzo: una data impossibile non si legge.
-  const check = new Date(local)
-  if (check.getUTCMonth() !== fields[1] - 1 || check.getUTCDate() !== fields[2] || fields[3] > 23 || fields[4] > 59 || fields[5] > 59) {
-    return null
-  }
-  if (zone === 'UTC') return check
-  const sign = zone[0] === '-' ? -1 : 1
-  const offsetMinutes = sign * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(3, 5)))
-  return new Date(local - offsetMinutes * 60 * 1000)
+  const impossible =
+    expiry.getUTCMonth() !== month - 1 || expiry.getUTCDate() !== day || hour > 23 || minute > 59 || second > 59
+  return impossible ? null : expiry
 }
 
 const shown = (date) => `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`
@@ -124,7 +125,12 @@ export async function checkAll({ tokens, env, fetch, now }) {
   for (const token of tokens) {
     const value = env[token.secret]
     if (!value) {
-      results.push({ ok: false, message: `${token.secret}: il secret non arriva al job. Va passato nell'env del passo.` })
+      results.push({
+        ok: false,
+        message:
+          `${token.secret}: il secret non arriva al job. Va passato nell'env del passo in .github/workflows/token-expiry.yml; ` +
+          'se lo è, manca nei secret della repo, e va riscritto.',
+      })
       continue
     }
     let response
@@ -138,7 +144,14 @@ export async function checkAll({ tokens, env, fetch, now }) {
         },
       })
     } catch (error) {
-      results.push({ ok: false, message: `${token.secret}: la richiesta a GET /repos/${token.repo} non è arrivata (${error.message}).` })
+      // Solo il codice: il testo può contenere l'intestazione con il token.
+      const code = error?.cause?.code ?? error?.name ?? 'errore sconosciuto'
+      results.push({
+        ok: false,
+        message:
+          `${token.secret}: la richiesta a GET /repos/${token.repo} non è arrivata (${code}). ` +
+          'Si rilancia la corsa; se si ripete, si guarda lo stato di GitHub e il valore del secret.',
+      })
       continue
     }
     results.push(judge({ token, status: response.status, expiration: response.headers.get(EXPIRATION_HEADER), now }))
@@ -146,7 +159,23 @@ export async function checkAll({ tokens, env, fetch, now }) {
   return results
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+/**
+ * Se lo script è quello lanciato da `node`. Si confrontano i due percorsi
+ * risolti, e non `import.meta.url === file://${argv[1]}`: con uno spazio nel
+ * percorso o un link simbolico (su macOS `/var` è un link a `/private/var`) il
+ * confronto non aggancerebbe, e lo script uscirebbe 0 senza dire niente.
+ * Quando lo si importa, `argv[1]` può non essere un file (con `node -e` è il
+ * primo argomento): allora non è il punto d'ingresso.
+ */
+function isEntryPoint() {
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1] ?? '')
+  } catch {
+    return false
+  }
+}
+
+if (isEntryPoint()) {
   const results = await checkAll({ tokens: TOKENS, env: process.env, fetch, now: new Date() })
   for (const { ok, message } of results) {
     // `::error::` mette il messaggio anche nel riepilogo della corsa, dove lo si vede senza aprire il log.

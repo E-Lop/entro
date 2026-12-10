@@ -6,6 +6,10 @@
  * verde. Il confine è **21 giorni**: con 21 giorni pieni è verde, con un
  * secondo in meno è rosso.
  */
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error -- lo script è JavaScript senza dichiarazioni, e qui i tipi non provano niente
 import { MARGIN_DAYS, TOKENS, checkAll, judge, parseExpiration } from '../scripts/token-expiry.mjs'
@@ -28,15 +32,12 @@ describe('parseExpiration', () => {
     expect(parseExpiration('2027-02-25 15:32:11 UTC')?.toISOString()).toBe('2027-02-25T15:32:11.000Z')
   })
 
-  it('legge anche uno scostamento numerico', () => {
-    expect(parseExpiration('2027-02-25 16:32:11 +0100')?.toISOString()).toBe('2027-02-25T15:32:11.000Z')
-  })
-
   it.each([
     ['assente', null],
     ['vuota', ''],
     ['ISO con la T', '2027-02-25T15:32:11Z'],
     ['senza fuso', '2027-02-25 15:32:11'],
+    ['con uno scostamento numerico, mai osservato', '2027-02-25 16:32:11 +0100'],
     ['testo', 'never'],
     ['data impossibile', '2027-02-30 15:32:11 UTC'],
   ])('non legge una forma %s', (_, value) => {
@@ -143,13 +144,25 @@ describe('checkAll', () => {
     expect(results[0].message).toContain('ENTRO_FAMILY_TOKEN')
   })
 
-  it('una richiesta che non arriva è rossa', async () => {
+  it('una richiesta che non arriva è rossa, col codice dell’errore', async () => {
+    // La forma di Node: `fetch failed`, con il codice nella causa.
     const fetch = async () => {
-      throw new Error('getaddrinfo ENOTFOUND api.github.com')
+      throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } })
     }
     const results = await checkAll({ tokens: [TOKEN], env: SECRET_VALUES, fetch, now: NOW })
     expect(results[0].ok).toBe(false)
     expect(results[0].message).toContain('ENOTFOUND')
+  })
+
+  it('il testo di un’eccezione non arriva nel messaggio, perché può contenere il token', async () => {
+    // Con un a capo nel valore, Node rifiuta l'intestazione e la cita intera.
+    const fetch = async () => {
+      throw new TypeError(`Headers.append: "Bearer ${SECRET_VALUES.ENTRO_FAMILY_TOKEN}\nX" is an invalid header value.`)
+    }
+    const results = await checkAll({ tokens: [TOKEN], env: SECRET_VALUES, fetch, now: NOW })
+    expect(results[0].ok).toBe(false)
+    expect(results[0].message).toContain('TypeError')
+    expect(results[0].message).not.toContain('github_pat_')
   })
 
   it('nessun messaggio contiene il valore di un token', async () => {
@@ -170,5 +183,31 @@ describe('TOKENS', () => {
       ['ENTRO_FAMILY_TOKEN', 'E-Lop/entro-family'],
       ['ENTRO_MOBILE_TOKEN', 'E-Lop/entro-mobile'],
     ])
+  })
+})
+
+describe('lo script, come lo lancia il workflow', () => {
+  const SCRIPT = join(__dirname, '../scripts/token-expiry.mjs')
+
+  function runWithoutSecrets(script: string) {
+    const env = { ...process.env }
+    delete env.ENTRO_FAMILY_TOKEN
+    delete env.ENTRO_MOBILE_TOKEN
+    return spawnSync(process.execPath, [script], { encoding: 'utf8', env })
+  }
+
+  it('senza i secret esce 1, con una riga `::error::` per ciascuno', () => {
+    const outcome = runWithoutSecrets(SCRIPT)
+    expect(outcome.status).toBe(1)
+    expect(outcome.stdout).toContain('::error::ENTRO_FAMILY_TOKEN')
+    expect(outcome.stdout).toContain('::error::ENTRO_MOBILE_TOKEN')
+  })
+
+  it('da un percorso con uno spazio non esce 0 in silenzio', () => {
+    const copy = join(mkdtempSync(join(tmpdir(), 'token expiry ')), 'token-expiry.mjs')
+    copyFileSync(SCRIPT, copy)
+    const outcome = runWithoutSecrets(copy)
+    expect(outcome.status).toBe(1)
+    expect(outcome.stdout).toContain('::error::')
   })
 })
