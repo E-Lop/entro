@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.0] - 2026-12-10
+
+### Added
+- **Quando gli E2E falliscono in CI, i log dei container Supabase e il rapporto di Playwright restano in un artifact per 14 giorni** ([#292](https://github.com/E-Lop/entro/issues/292)). Il 1° dicembre il gateway locale ha risposto «An invalid response was received from the upstream server» alle chiamate allo Storage, e al secondo tentativo il job è passato. Non era rimasto niente per cercare la causa. Ora, solo se un passo del job E2E fallisce, due passi raccolgono il log di ogni container dello stack e il rapporto di Playwright, con le tracce del secondo tentativo, e li caricano come artifact `e2e-failure-diagnostics-attempt-N`. Un nuovo tentativo dello stesso job ha un nome suo e non sovrascrive il precedente. I container si trovano dall'etichetta che la CLI di Supabase mette su ognuno, non da nomi scritti a mano. entro è pubblico, e l'artifact lo può scaricare chiunque abbia accesso in lettura: nel job non ci sono secret di produzione, ma solo le chiavi dello stack locale e la password degli E2E, che è già nel repo. Le funzioni di supporto degli E2E non fanno nuovi tentativi, perché nasconderebbero il difetto.
+
+  L'app non cambia: nessun file che il browser scarica è stato toccato.
+
 ## [1.23.0] - 2026-12-10
 
 ### Added
@@ -1417,7 +1424,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.23.0...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.0...HEAD
+[1.24.0]: https://github.com/E-Lop/entro/compare/v1.23.0...v1.24.0
 [1.23.0]: https://github.com/E-Lop/entro/compare/v1.22.5...v1.23.0
 [1.22.5]: https://github.com/E-Lop/entro/compare/v1.22.4...v1.22.5
 [1.22.4]: https://github.com/E-Lop/entro/compare/v1.22.3...v1.22.4
