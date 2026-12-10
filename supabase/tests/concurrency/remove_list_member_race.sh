@@ -3,11 +3,11 @@
 #
 # remove_list_member() e leave_list() tolgono la stessa riga e creano tutte e
 # due la lista personale della stessa persona. Prendono lo stesso lock sulla
-# lista, quindi si mettono in fila: chi arriva dopo trova il lavoro fatto. Come
-# in leave_list_race.sh le sessioni sono due psql che si sovrappongono per
-# costruzione: la prima tiene aperta la transazione dopo la chiamata, la
-# seconda chiama mentre la prima non ha ancora committato. Si prova nei due
-# ordini.
+# lista, quindi si mettono in fila: chi arriva dopo trova il lavoro fatto. Le
+# sessioni sono due psql, messe in ordine dal cancello di race_gate.sh: la
+# prima tiene aperta la transazione dopo la chiamata, e la seconda parte solo
+# quando la prima è ferma lì, e prosegue solo quando risulta bloccata da lei.
+# Si prova nei due ordini.
 #
 # A ogni giro si controlla: tutte e due le chiamate rispondono senza errori
 # imprevisti, la persona ha una riga sola in list_members e non nella lista
@@ -26,14 +26,17 @@ MEMBER='00000000-0000-0000-0000-000000196e02'
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/remove-list-member-race.XXXXXX")"
 
 sql() { psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 "$@"; }
+source "$(dirname "$0")/race_gate.sh"
 
 remove_users() {
   sql -c "delete from public.lists where created_by in ('${CREATOR}', '${MEMBER}');
           delete from auth.users where id in ('${CREATOR}', '${MEMBER}');" >/dev/null || true
 }
-trap 'remove_users; rm -rf "$WORK"' EXIT
+trap 'race_sessions_end; remove_users; rm -rf "$WORK"' EXIT
 
 # La chiamata come la fa PostgREST: ruolo authenticated e claims della sessione.
+# `hold` è l'SQL che segue la chiamata: $GATE_HOLD per la prima, niente per la
+# seconda.
 call() {
   local user_id="$1" statement="$2" hold="$3"
   sql <<SQL
@@ -41,7 +44,7 @@ begin;
 select set_config('request.jwt.claims', '{"sub":"${user_id}","role":"authenticated"}', true) \g /dev/null
 set local role authenticated;
 select coalesce(error_message, 'ok') from ${statement};
-select pg_sleep(${hold}) \g /dev/null
+${hold}
 commit;
 SQL
 }
@@ -61,23 +64,24 @@ for round in $(seq 1 "$ROUNDS"); do
   shared="$(sql -c "insert into public.lists (name, created_by) values ('Lista condivisa', '${CREATOR}') returning id;" | head -1)"
   sql -c "insert into public.list_members (list_id, user_id) values ('${shared}', '${CREATOR}'), ('${shared}', '${MEMBER}');" >/dev/null
 
-  # Giri dispari: parte prima la rimozione. Giri pari: prima l'uscita.
+  # Giri dispari: prima la rimozione. Giri pari: prima l'uscita.
   if (( round % 2 == 1 )); then
     order='rimozione, poi uscita'
-    call "$CREATOR" "$REMOVE" 0.5 >"$WORK/first" 2>"$WORK/first.err" &
-    first_pid=$!
-    sleep 0.2
-    call "$MEMBER" "$LEAVE" 0 >"$WORK/second" 2>"$WORK/second.err" &
+    first_user="$CREATOR" first_call="$REMOVE" second_user="$MEMBER" second_call="$LEAVE"
     expected_first=ok expected_second=ok
   else
     order='uscita, poi rimozione'
-    call "$MEMBER" "$LEAVE" 0.5 >"$WORK/first" 2>"$WORK/first.err" &
-    first_pid=$!
-    sleep 0.2
-    call "$CREATOR" "$REMOVE" 0 >"$WORK/second" 2>"$WORK/second.err" &
+    first_user="$MEMBER" first_call="$LEAVE" second_user="$CREATOR" second_call="$REMOVE"
     expected_first=ok expected_second=not_a_member
   fi
+  gate_close
+  PGAPPNAME=race-first call "$first_user" "$first_call" "$GATE_HOLD" >"$WORK/first" 2>"$WORK/first.err" &
+  first_pid=$!
+  wait_for 'la prima è ferma al cancello' "$FIRST_AT_GATE"
+  PGAPPNAME=race-second call "$second_user" "$second_call" '' >"$WORK/second" 2>"$WORK/second.err" &
   second_pid=$!
+  wait_for 'la seconda aspetta la prima' "$SECOND_BLOCKED_BY_FIRST"
+  gate_open
   wait "$first_pid" "$second_pid" || true
 
   first="$(cat "$WORK/first")"

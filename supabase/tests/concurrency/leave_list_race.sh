@@ -23,12 +23,13 @@ SECOND='00000000-0000-0000-0000-000000184e02'
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/leave-list-race.XXXXXX")"
 
 sql() { psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 "$@"; }
+source "$(dirname "$0")/race_gate.sh"
 
 remove_users() {
   sql -c "delete from public.lists where created_by in ('${FIRST}', '${SECOND}');
           delete from auth.users where id in ('${FIRST}', '${SECOND}');" >/dev/null || true
 }
-trap 'remove_users; rm -rf "$WORK"' EXIT
+trap 'race_sessions_end; remove_users; rm -rf "$WORK"' EXIT
 
 # La chiamata come la fa PostgREST: ruolo authenticated e claims della sessione.
 call() {
@@ -38,7 +39,7 @@ begin;
 select set_config('request.jwt.claims', '{"sub":"${user_id}","role":"authenticated"}', true) \g /dev/null
 set local role authenticated;
 select coalesce(error_message, 'ok') from public.leave_list();
-select pg_sleep(${hold}) \g /dev/null
+${hold}
 commit;
 SQL
 }
@@ -55,11 +56,14 @@ for round in $(seq 1 "$ROUNDS"); do
   shared="$(sql -c "insert into public.lists (name, created_by) values ('Lista condivisa', '${FIRST}') returning id;" | head -1)"
   sql -c "insert into public.list_members (list_id, user_id) values ('${shared}', '${FIRST}'), ('${shared}', '${SECOND}');" >/dev/null
 
-  call "$FIRST" 0.5 >"$WORK/first" 2>"$WORK/first.err" &
+  gate_close
+  PGAPPNAME=race-first call "$FIRST" "$GATE_HOLD" >"$WORK/first" 2>"$WORK/first.err" &
   first_pid=$!
-  sleep 0.2
-  call "$SECOND" 0 >"$WORK/second" 2>"$WORK/second.err" &
+  wait_for 'la prima è ferma al cancello' "$FIRST_AT_GATE"
+  PGAPPNAME=race-second call "$SECOND" '' >"$WORK/second" 2>"$WORK/second.err" &
   second_pid=$!
+  wait_for 'la seconda aspetta la prima' "$SECOND_BLOCKED_BY_FIRST"
+  gate_open
   wait "$first_pid" "$second_pid" || true
 
   first="$(cat "$WORK/first")"
