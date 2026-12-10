@@ -104,6 +104,18 @@ node scripts/weekly-audit.mjs --accepted | while read -r id; do gh api "/advisor
 npm audit --json --audit-level none | node scripts/weekly-audit.mjs --advisories /tmp/advisories.json
 ```
 
+## Scadenza dei token della CI
+
+La CI estrae i repo privati `entro-family` ed `entro-mobile` con due PAT fine-grained a 90 giorni, rinnovati a mano: `ENTRO_FAMILY_TOKEN` ed `ENTRO_MOBILE_TOKEN`. Ogni lunedì il workflow «Scadenza dei token della CI» (`token-expiry.yml`) chiede a GitHub la scadenza di ciascuno e va in rosso quando ne mancano meno di 21 giorni. Si lancia anche a mano dalla scheda Actions. È separato dal controllo settimanale delle dipendenze, perché un rosso dentro una corsa già rossa non si vede.
+
+Quando esce rosso, il log dice quale secret riguarda e quale dei casi è:
+
+- **mancano meno di 21 giorni, o è già scaduto**: si rigenera il PAT a 90 giorni con lo stesso permesso, *Contents: read* sul solo repo che apre. Poi si riscrive il secret in ogni repo che lo usa, cioè `ENTRO_FAMILY_TOKEN` qui e in `entro-mobile`, `ENTRO_MOBILE_TOKEN` solo qui. Infine si aggiorna la data nel commento del passo di checkout in `ci.yml`, in tutte e due le repo per `ENTRO_FAMILY_TOKEN`;
+- **l'API non ha risposto 200**: il token è probabilmente già scaduto o revocato, o ha perso l'accesso al repo. Si rinnova come sopra;
+- **l'intestazione con la data manca o non si legge**: la data viene da `github-authentication-token-expiration`, un'intestazione che GitHub non documenta. Si legge la scadenza nella pagina dei token fine-grained dell'account e, se la forma è cambiata, si aggiorna `scripts/token-expiry.mjs`.
+
+Nel log, verde o rosso, ci sono solo il nome del secret, la data e i giorni che mancano, mai il valore del token.
+
 ## Test end-to-end
 
 I test Playwright usano Supabase locale e creano utenti temporanei con la service role key locale standard:

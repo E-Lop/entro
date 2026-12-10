@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.23.0] - 2026-12-10
+
+### Added
+- **Un controllo settimanale della scadenza dei token della CI** ([#297](https://github.com/E-Lop/entro/issues/297)). La CI estrae i repo privati `entro-family` ed `entro-mobile` con due PAT fine-grained a 90 giorni, e la data stava solo in un commento di `ci.yml`: a novembre `ENTRO_FAMILY_TOKEN` è arrivato a tre giorni dalla scadenza senza che nessuno lo sapesse ([#289](https://github.com/E-Lop/entro/issues/289)). Ora ogni lunedì il workflow «Scadenza dei token della CI» chiede a GitHub, con ciascun token, il repo che quel token deve aprire, e legge la scadenza dall'intestazione `github-authentication-token-expiration`. Va in rosso quando mancano meno di 21 giorni, cioè tre lunedì prima, e anche quando la risposta non è 200 o l'intestazione manca: GitHub non la documenta, e un controllo che non vede la data non deve passare. Ogni token ha la sua riga nel log, con la data e i giorni che mancano, mai il valore. Il messaggio rosso dice quale secret rinnovare, in quali repo riscriverlo e dove aggiornare la data. È separato dal controllo settimanale delle dipendenze, perché un rosso dentro una corsa già rossa non si vede. Cosa fare quando è rosso sta in `CONTRIBUTING.md`.
+
+  L'app non cambia: nessun file che il browser scarica è stato toccato.
+
 ## [1.22.5] - 2026-12-07
 
 ### Fixed
@@ -1410,7 +1417,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.22.5...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.23.0...HEAD
+[1.23.0]: https://github.com/E-Lop/entro/compare/v1.22.5...v1.23.0
 [1.22.5]: https://github.com/E-Lop/entro/compare/v1.22.4...v1.22.5
 [1.22.4]: https://github.com/E-Lop/entro/compare/v1.22.3...v1.22.4
 [1.22.3]: https://github.com/E-Lop/entro/compare/v1.22.2...v1.22.3
