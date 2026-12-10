@@ -67,7 +67,7 @@ describe('judge', () => {
     expect(outcome.message).toContain('90 giorni')
     expect(outcome.message).toContain('Contents: read')
     expect(outcome.message).toContain('E-Lop/entro, E-Lop/entro-mobile')
-    expect(outcome.message).toContain('ci.yml')
+    expect(outcome.message).toContain('ci.yml di E-Lop/entro, E-Lop/entro-mobile')
   })
 
   it('già scaduto è rosso', () => {

@@ -76,7 +76,7 @@ function renewal(token) {
   return (
     `Rigenera il PAT fine-grained a 90 giorni con lo stesso permesso (Contents: read sul solo ${token.repo}), ` +
     `riscrivi il secret ${token.secret} in ${token.usedBy.join(', ')}, ` +
-    `poi aggiorna la data nel commento del passo di checkout in .github/workflows/ci.yml.`
+    `poi aggiorna la data nel commento del passo di checkout in .github/workflows/ci.yml di ${token.usedBy.join(', ')}.`
   )
 }
 
