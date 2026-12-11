@@ -12,7 +12,7 @@
 #   3. la seconda parte solo quando la prima risulta in coda al cancello, e
 #      il giro prosegue solo quando la seconda risulta bloccata dalla prima.
 #      È la prova che le due chiamate si sovrappongono davvero;
-#   4. il cancello si chiude terminandone la sessione: la prima committa e la
+#   4. il cancello si apre terminandone la sessione: la prima committa e la
 #      seconda trova il lavoro fatto.
 #
 # Lo stato si legge da pg_stat_activity e pg_blocking_pids() come postgres:
@@ -32,8 +32,9 @@ RACE_GATE_KEY=301
 # entra in conflitto con niente se non con il cancello, che è esclusivo.
 GATE_HOLD="select pg_advisory_xact_lock_shared(${RACE_GATE_KEY}) \\g /dev/null"
 
-# Aspetta che la condizione SQL sia vera, fino a 15 s. Un timeout fa fallire
-# il giro e dice a quale passo si è fermato.
+# Aspetta che la condizione SQL sia vera, fino a 15 s. Un timeout dice a quale
+# passo si è fermato e, con set -e, ferma lo script: i giri restanti non
+# partono.
 wait_for() {
   local step="$1" condition="$2" deadline=$((SECONDS + 15))
   until [[ "$(sql -c "select ${condition};")" == t ]]; do
