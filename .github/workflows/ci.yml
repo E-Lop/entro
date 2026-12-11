@@ -125,7 +125,8 @@ jobs:
       # `main`. Così le due PR sono verdi tutte e due prima di ogni merge.
       # - `github.head_ref` esiste solo negli eventi `pull_request`: su `push`
       #   è vuoto e si legge `main` (docs.github.com, «Contexts reference»).
-      # - Il nome del ramo arriva dalla PR, quindi passa da una variabile
+      # - Il nome del ramo arriva dalla PR, e GitHub mette `head_ref` fra i
+      #   valori non fidati («Script injections»): passa da una variabile
       #   d'ambiente e non dentro lo script («Secure use reference», «Use an
       #   intermediate environment variable»).
       # - Un ramo che non esiste non si passa a `actions/checkout`: il suo
