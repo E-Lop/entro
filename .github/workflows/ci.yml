@@ -118,6 +118,46 @@ jobs:
             core
             conventions
 
+      # Ramo gemello (entro-family#96). Una modifica gemella a un file sotto
+      # guardiano di parità si fa su rami con lo **stesso nome** in entro ed
+      # entro-mobile (decisione del maintainer, 10 dic 2026): se entro-mobile ha un
+      # ramo col nome di questa PR, i guardiani leggono quello, altrimenti
+      # `main`. Così le due PR sono verdi tutte e due prima di ogni merge.
+      # - `github.head_ref` esiste solo negli eventi `pull_request`: su `push`
+      #   è vuoto e si legge `main` (docs.github.com, «Contexts reference»).
+      # - Il nome del ramo arriva dalla PR, e GitHub mette `head_ref` fra i
+      #   valori non fidati («Script injections»): passa da una variabile
+      #   d'ambiente e non dentro lo script («Secure use reference», «Use an
+      #   intermediate environment variable»).
+      # - Un ramo che non esiste non si passa a `actions/checkout`: il suo
+      #   README non dice cosa succede. `git ls-remote --exit-code` risponde 2
+      #   se il ramo manca; ogni altro errore ferma la CI invece di ripiegare
+      #   in silenzio su `main`.
+      # - `ls-remote` gira in `$RUNNER_TEMP`, fuori dalla repo: il primo
+      #   checkout salva nella sua configurazione git un'intestazione
+      #   `AUTHORIZATION` col `GITHUB_TOKEN` di questa repo
+      #   (`persist-credentials`, attivo di default), e git la manderebbe al
+      #   posto delle credenziali dell'URL. Su entro-mobile, privato, la
+      #   prima corsa era fallita così: «Repository not found».
+      - name: Ramo gemello di entro-mobile
+        id: twin
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          TWIN_TOKEN: ${{ secrets.ENTRO_MOBILE_TOKEN }}
+        run: |
+          ref=main
+          if [ -n "$HEAD_REF" ]; then
+            rc=0
+            git -C "$RUNNER_TEMP" ls-remote --exit-code --heads "https://x-access-token:$TWIN_TOKEN@github.com/E-Lop/entro-mobile.git" "refs/heads/$HEAD_REF" >/dev/null || rc=$?
+            case "$rc" in
+              0) ref="$HEAD_REF" ;;
+              2) ;;
+              *) echo "::error::git ls-remote su entro-mobile è fallito con $rc"; exit 1 ;;
+            esac
+          fi
+          echo "Ramo di questa PR: ${HEAD_REF:-nessuno, non è una PR}. Si legge entro-mobile da: $ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       # `src/lib/__tests__/foodSchemaParity.family.test.ts` fa girare questo schema di
       # validazione e la sua copia sul client nativo sulla stessa batteria di
       # payload: i due `food.schemas.ts` non sono un pacchetto condiviso, sono
@@ -136,6 +176,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: E-Lop/entro-mobile
+          ref: ${{ steps.twin.outputs.ref }}
           token: ${{ secrets.ENTRO_MOBILE_TOKEN }}
           path: .entro-mobile
           # Cinque guardiani leggono di qui: lo schema di validazione (#120), la
