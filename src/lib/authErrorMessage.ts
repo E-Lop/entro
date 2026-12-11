@@ -28,6 +28,7 @@ export const GENERIC_AUTH_ERROR = 'Qualcosa è andato storto, riprova'
 const ACCOUNT_EXISTS = 'Esiste già un account con questa email'
 const TOO_MANY_ATTEMPTS = 'Troppi tentativi, riprova fra qualche minuto'
 
+// Prova di entro-family#96: modifica gemella su rami con lo stesso nome. Questa PR non si mergia.
 const MESSAGES = new Map<string, string>([
   ['invalid_credentials', 'Email o password non corretti'],
   ['email_not_confirmed', 'Conferma la tua email prima di accedere'],
