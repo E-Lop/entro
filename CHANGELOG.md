@@ -5,6 +5,27 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.1] - 2026-12-11
+
+### Fixed
+- **Gli script di gara sul database fissano l'ordine delle due chiamate con un cancello, non con un'attesa a tempo** ([#301](https://github.com/E-Lop/entro/issues/301)). Il 7 dicembre, in CI, un giro di `remove_list_member_race.sh` è risultato KO con lo stato finale corretto: la seconda chiamata aveva preso il lock prima della prima, perché fra le due c'era solo uno `sleep 0.2`, e su un runner lento la prima sessione non arrivava in tempo. Ora un file comune, `supabase/tests/concurrency/race_gate.sh`, tiene ferma la prima sessione su un advisory lock dopo la sua chiamata, aspetta di vederla in coda in `pg_stat_activity`, avvia la seconda, aspetta che `pg_blocking_pids()` la dia bloccata dalla prima, e solo allora apre il cancello. Lo usano i quattro script di `supabase/tests/concurrency/`. Fa eccezione `race_gated()` di `join_list_via_invite_race.sh`: lì il cancello è un `FOR UPDATE` sulle righe di `list_members`, e si apre quando tutte e due le chiamate risultano in attesa di un lock. Nel caso 2 di `join_list_via_invite_race.sh` lo script si aspetta un solo esito per ordine, invece di accettarli tutti e due. Se una condizione non si avvera entro 15 secondi, lo script si ferma con un errore che dice a quale passo. Provato sullo stack locale: con la prima sessione rallentata di 1 secondo le versioni vecchie di `remove_list_member_race.sh` e `leave_list_race.sh` falliscono in ogni giro, e i quattro script nuovi passano; senza il `for update` in `remove_list_member()` lo script nuovo fallisce.
+
+  L'app e il database non cambiano: cambiano solo i test di concorrenza della CI.
+
+## [1.24.0] - 2026-12-10
+
+### Added
+- **Quando gli E2E falliscono in CI, i log dei container Supabase e il rapporto di Playwright restano in un artifact per 14 giorni** ([#292](https://github.com/E-Lop/entro/issues/292)). Il 1° dicembre il gateway locale ha risposto «An invalid response was received from the upstream server» alle chiamate allo Storage, e al secondo tentativo il job è passato. Non era rimasto niente per cercare la causa. Ora, solo se un passo del job E2E fallisce, due passi raccolgono il log di ogni container dello stack e il rapporto di Playwright, con le tracce del secondo tentativo, e li caricano come artifact `e2e-failure-diagnostics-attempt-N`. Un nuovo tentativo dello stesso job ha un nome suo e non sovrascrive il precedente. I container si trovano dall'etichetta che la CLI di Supabase mette su ognuno, non da nomi scritti a mano. entro è pubblico, e l'artifact lo può scaricare chiunque abbia accesso in lettura: nel job non ci sono secret di produzione, ma solo le chiavi dello stack locale e la password degli E2E, che è già nel repo. Le funzioni di supporto degli E2E non fanno nuovi tentativi, perché nasconderebbero il difetto. Il passo degli E2E ha ora un limite suo di 9 minuti, sotto i 16 del job: uno stack bloccato fa fallire il passo, e la raccolta parte, invece di far annullare il job senza raccogliere niente.
+
+  L'app non cambia: nessun file che il browser scarica è stato toccato.
+
+## [1.23.0] - 2026-12-10
+
+### Added
+- **Un controllo settimanale della scadenza dei token della CI** ([#297](https://github.com/E-Lop/entro/issues/297)). La CI estrae i repo privati `entro-family` ed `entro-mobile` con due PAT fine-grained a 90 giorni, e la data stava solo in un commento di `ci.yml`: a novembre `ENTRO_FAMILY_TOKEN` è arrivato a tre giorni dalla scadenza senza che nessuno lo sapesse ([#289](https://github.com/E-Lop/entro/issues/289)). Ora ogni lunedì il workflow «Scadenza dei token della CI» chiede a GitHub, con ciascun token, il repo che quel token deve aprire, e legge la scadenza dall'intestazione `github-authentication-token-expiration`. Va in rosso quando mancano meno di 21 giorni, cioè tre lunedì prima, e anche quando la risposta non è 200 o l'intestazione manca: GitHub non la documenta, e un controllo che non vede la data non deve passare. Ogni token ha la sua riga nel log, con la data e i giorni che mancano, mai il valore. Il messaggio rosso dice quale secret rinnovare, in quali repo riscriverlo e dove aggiornare la data. È separato dal controllo settimanale delle dipendenze, perché un rosso dentro una corsa già rossa non si vede. Cosa fare quando è rosso sta in `CONTRIBUTING.md`.
+
+  L'app non cambia: nessun file che il browser scarica è stato toccato.
+
 ## [1.22.5] - 2026-12-07
 
 ### Fixed
@@ -1410,7 +1431,10 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.22.5...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.1...HEAD
+[1.24.1]: https://github.com/E-Lop/entro/compare/v1.24.0...v1.24.1
+[1.24.0]: https://github.com/E-Lop/entro/compare/v1.23.0...v1.24.0
+[1.23.0]: https://github.com/E-Lop/entro/compare/v1.22.5...v1.23.0
 [1.22.5]: https://github.com/E-Lop/entro/compare/v1.22.4...v1.22.5
 [1.22.4]: https://github.com/E-Lop/entro/compare/v1.22.3...v1.22.4
 [1.22.3]: https://github.com/E-Lop/entro/compare/v1.22.2...v1.22.3

@@ -6,10 +6,10 @@
 # list_members, conta chi resta e cancella la lista se è vuota: è il lavoro di
 # leave_list() e remove_list_member(), che però prendono prima il lock sulla
 # lista. Senza, due uscite insieme si contano a vicenda ancora dentro, e la
-# lista resta senza membri. Tre casi, con le sessioni sovrapposte come in
-# remove_list_member_race.sh (la prima tiene aperta la transazione dopo la
-# chiamata, la seconda chiama prima che la prima abbia committato), nei due
-# ordini:
+# lista resta senza membri. Tre casi, con le sessioni messe in ordine dal
+# cancello di race_gate.sh come in remove_list_member_race.sh (la prima tiene
+# aperta la transazione dopo la chiamata, la seconda chiama prima che la prima
+# abbia committato e risulta bloccata da lei), nei due ordini:
 #
 #   1. gli ultimi due membri di una lista accettano insieme, con conferma, un
 #      invito ciascuno verso un'altra lista;
@@ -37,12 +37,13 @@ USERS="'${U1}', '${U2}', '${U3}', '${U4}'"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/join-list-race.XXXXXX")"
 
 sql() { psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 "$@"; }
+source "$(dirname "$0")/race_gate.sh"
 
 remove_users() {
   sql -c "delete from public.lists where created_by in (${USERS});
           delete from auth.users where id in (${USERS});" >/dev/null || true
 }
-trap 'remove_users; rm -rf "$WORK"' EXIT
+trap 'race_sessions_end; remove_users; rm -rf "$WORK"' EXIT
 
 # La chiamata come la fa PostgREST: ruolo authenticated e claims della sessione.
 call() {
@@ -52,20 +53,24 @@ begin;
 select set_config('request.jwt.claims', '{"sub":"${user_id}","role":"authenticated"}', true) \g /dev/null
 set local role authenticated;
 select coalesce(error_message, 'ok') from ${statement};
-select pg_sleep(${hold}) \g /dev/null
+${hold}
 commit;
 SQL
 }
 
 # Due chiamate sovrapposte: la prima tiene aperta la transazione, la seconda
-# parte prima che la prima abbia committato.
+# parte quando la prima è ferma al cancello, e il giro prosegue quando la
+# seconda risulta bloccata dalla prima.
 race() {
   local first_user="$1" first_statement="$2" second_user="$3" second_statement="$4"
-  call "$first_user" "$first_statement" 0.5 >"$WORK/first" 2>"$WORK/first.err" &
+  gate_close
+  PGAPPNAME=race-first call "$first_user" "$first_statement" "$GATE_HOLD" >"$WORK/first" 2>"$WORK/first.err" &
   local first_pid=$!
-  sleep 0.2
-  call "$second_user" "$second_statement" 0 >"$WORK/second" 2>"$WORK/second.err" &
+  wait_for 'la prima è ferma al cancello' "$FIRST_AT_GATE"
+  PGAPPNAME=race-second call "$second_user" "$second_statement" '' >"$WORK/second" 2>"$WORK/second.err" &
   local second_pid=$!
+  wait_for 'la seconda aspetta la prima' "$SECOND_BLOCKED_BY_FIRST"
+  gate_open
   wait "$first_pid" "$second_pid" || true
   FIRST="$(cat "$WORK/first")"
   SECOND="$(cat "$WORK/second")"
@@ -75,22 +80,18 @@ race() {
 # list_members di tutti e due, quindi ognuno prende quello che prende prima
 # del delete della propria riga e lì si ferma. Quando il cancello si apre, le
 # due proseguono insieme. Senza il cancello la prima finirebbe tutto prima che
-# la seconda cominci, e un deadlock non potrebbe mai succedere.
+# la seconda cominci, e un deadlock non potrebbe mai succedere. Il cancello si
+# apre solo quando tutte e due risultano in attesa di un lock.
 race_gated() {
   local first_user="$1" first_statement="$2" second_user="$3" second_statement="$4"
-  sql >/dev/null <<SQL &
-begin;
-select 1 from public.list_members where user_id in ('${first_user}', '${second_user}') for update \g /dev/null
-select pg_sleep(0.6) \g /dev/null
-commit;
-SQL
-  local gate_pid=$!
-  sleep 0.2
-  call "$first_user" "$first_statement" 0 >"$WORK/first" 2>"$WORK/first.err" &
+  gate_close "select 1 from public.list_members where user_id in ('${first_user}', '${second_user}') for update \g /dev/null"
+  PGAPPNAME=race-first call "$first_user" "$first_statement" '' >"$WORK/first" 2>"$WORK/first.err" &
   local first_pid=$!
-  call "$second_user" "$second_statement" 0 >"$WORK/second" 2>"$WORK/second.err" &
+  PGAPPNAME=race-second call "$second_user" "$second_statement" '' >"$WORK/second" 2>"$WORK/second.err" &
   local second_pid=$!
-  wait "$gate_pid" "$first_pid" "$second_pid" || true
+  wait_for 'le due chiamate aspettano il cancello' "$BOTH_WAITING"
+  gate_open
+  wait "$first_pid" "$second_pid" || true
   FIRST="$(cat "$WORK/first")"
   SECOND="$(cat "$WORK/second")"
 }
@@ -165,28 +166,22 @@ for round in $(seq 1 "$ROUNDS"); do
   #    prende il lock per secondo trova il lavoro dell'altro fatto: se esce
   #    prima U1, U2 è l'ultimo membro e la sua accettazione cancella la lista;
   #    se accetta prima U2, U1 resta l'unico membro e leave_list() lo rifiuta
-  #    con 'only_member', come fa sempre con l'unico membro. Chi parte per primo
-  #    non è detto che prenda il lock per primo (l'avvio di psql può costare
-  #    più dei 0,2 s di distacco): si accettano i due esiti, e si controlla che
-  #    lo stato finale sia quello del rispettivo.
+  #    con 'only_member', come fa sempre con l'unico membro. Il cancello fa
+  #    prendere il lock alla prima, quindi l'esito è uno solo per ordine.
   reset
   shared="$(new_list "$U1" "$U1" "$U2")"
   dest="$(new_list "$U3" "$U3")"; new_invite "$dest" "G239C${round}"
   if (( round % 2 == 1 )); then
     race "$U1" "public.leave_list()" "$U2" "public.join_list_via_invite('G239C${round}', true)"
-    leave="$FIRST" join="$SECOND"
+    leave="$FIRST" join="$SECOND" expected_leave=ok expected_in1_shared=0
   else
     race "$U2" "public.join_list_via_invite('G239C${round}', true)" "$U1" "public.leave_list()"
-    join="$FIRST" leave="$SECOND"
+    join="$FIRST" leave="$SECOND" expected_leave=only_member expected_in1_shared=1
   fi
   in1_shared="$(sql -c "select count(*) from public.list_members where user_id = '${U1}' and list_id = '${shared}';")"
   in2="$(lists_of "$U2")"; o="$(orphans)"
-  case "$leave" in
-    ok) leave_consistent=$([[ "$in1_shared" == 0 ]] && echo yes || echo no) ;;
-    only_member) leave_consistent=$([[ "$in1_shared" == 1 ]] && echo yes || echo no) ;;
-    *) leave_consistent=no ;;
-  esac
-  [[ "$join" == ok && "$leave_consistent" == yes && "$in2" == "$dest" && "$o" == 0 ]] && ok=yes || ok=no
+  [[ "$join" == ok && "$leave" == "$expected_leave" && "$in1_shared" == "$expected_in1_shared" \
+     && "$in2" == "$dest" && "$o" == 0 ]] && ok=yes || ok=no
   report "giro ${round}, uscita e accettazione con conferma" "$ok" \
     "uscita «${leave}», accettazione «${join}», U1 nella lista condivisa ${in1_shared}, liste senza membri ${o}"
 

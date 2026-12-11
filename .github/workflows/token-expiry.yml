@@ -1,0 +1,85 @@
+# La scadenza dei token con cui la CI estrae i repo privati, guardata una
+# volta a settimana (#297).
+#
+# `ENTRO_FAMILY_TOKEN` ed `ENTRO_MOBILE_TOKEN` sono PAT fine-grained a 90
+# giorni, rinnovati a mano. Prima la data stava solo nei commenti dei passi di
+# checkout di `ci.yml`, e un commento non avvisa nessuno: a novembre
+# `ENTRO_FAMILY_TOKEN` è arrivato a tre giorni dalla scadenza senza che
+# nessuno lo sapesse (#289). Scaduto il token, il checkout fallisce con
+# `Repository not found`, che fa cercare la causa altrove.
+#
+# ## Perché un workflow a parte
+#
+# Il controllo settimanale delle dipendenze (`weekly-audit.yml`) va in rosso
+# per le advisory, e lo è stato dal 23 nov al 6 dic 2026. Un rosso dentro una
+# corsa già rossa non si vede.
+#
+# ## Perché 21 giorni
+#
+# Sono tre lunedì rossi prima della scadenza: per i token che scadono giovedì
+# 25 feb 2027, l'8, il 15 e il 22 feb. Con 14 giorni sarebbero stati due, e il
+# primo a 10 giorni dalla scadenza.
+#
+# ## L'intestazione non è documentata
+#
+# La data viene dall'intestazione `github-authentication-token-expiration`
+# della risposta dell'API. Non la nomina nessuna delle pagine di GitHub lette
+# il 4 dic 2026: «Authenticating to the REST API», «Troubleshooting the REST
+# API», «Best practices for using the REST API», «Managing your personal
+# access tokens», «Token expiration and revocation». Il 10 dic la ricerca nel
+# sorgente di `github/docs` non la trova. Funziona per osservazione, quindi
+# il controllo è rosso anche quando l'intestazione manca: un controllo che non
+# vede niente non deve passare.
+#
+# ## A chi arriva l'avviso
+#
+# L'email di una corsa pianificata va a chi ha creato il workflow; se un altro
+# utente cambia poi il `cron`, a quello; se il workflow viene disattivato e
+# riattivato, a chi l'ha riattivato. Solo se ha le notifiche di Actions
+# accese («Notifications for workflow runs», docs.github.com).
+#
+# Cosa fare quando è rosso: `CONTRIBUTING.md`, «Scadenza dei token della CI».
+
+name: Scadenza dei token della CI
+
+on:
+  schedule:
+    # Lunedì alle 07:00 UTC, come il controllo settimanale delle dipendenze.
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+  # Chi cambia il controllo lo vede girare prima del merge. `workflow_dispatch`
+  # da solo non basta: un workflow che non è ancora su `main` non si lancia a
+  # mano. Da una PR aperta da un fork i secret non arrivano, e il controllo è
+  # rosso: lo verifica chi mantiene il repo.
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/token-expiry.mjs'
+      - '.github/workflows/token-expiry.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  expiry:
+    name: Quanto manca alla scadenza?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # Lo script usa solo Node, senza dipendenze: niente `npm ci`.
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+
+      # I secret arrivano solo a questo passo, nell'env. Lo script stampa il
+      # nome del secret, la data e i giorni, mai il valore.
+      - name: Scadenza dei token
+        env:
+          ENTRO_FAMILY_TOKEN: ${{ secrets.ENTRO_FAMILY_TOKEN }}
+          ENTRO_MOBILE_TOKEN: ${{ secrets.ENTRO_MOBILE_TOKEN }}
+        run: node scripts/token-expiry.mjs

@@ -321,5 +321,66 @@ jobs:
       - name: Suite di smoke nel browser
         run: npm run smoke:browser:local
 
+      # Un limite sul passo, sotto quello del job (#292): un passo che scade
+      # risulta fallito, e la raccolta qui sotto parte; un job che scade invece
+      # è annullato, `failure()` è falso e non si raccoglie niente
+      # (`StepsRunner.cs` di actions/runner, letto il 10 dic 2026). Il 10 dic i
+      # passi prima di questo hanno impiegato 4 min 43 s e questo 3 min 24 s:
+      # con 9 minuti la raccolta parte entro i 16 del job finché i passi prima
+      # restano sotto i 6 min e mezzo circa.
       - name: Run Playwright E2E
+        timeout-minutes: 9
         run: npm run test:e2e
+
+      # Quando un passo di questo job fallisce, i log dei container Supabase e il
+      # rapporto di Playwright finiscono in un artifact (#292). Il 1° dic, sulla
+      # PR #291, il gateway locale ha risposto «An invalid response was received
+      # from the upstream server» alle chiamate allo Storage, e al secondo
+      # tentativo è passato: il job non conservava niente, e la causa non si è
+      # potuta cercare. Nessun nuovo tentativo nelle funzioni di supporto: la
+      # nasconderebbe.
+      #
+      # I container si trovano dall'etichetta che la CLI mette su ognuno,
+      # `com.supabase.cli.project` (`apps/cli-go/internal/utils/docker.go`
+      # della CLI 2.108.0), e non da nomi scritti a mano: senza `project_id` in
+      # `config.toml` i nomi dipendono dalla cartella. Le tracce vengono da
+      # `trace: 'on-first-retry'` di `playwright.config.ts`.
+      #
+      # entro è pubblico, e l'artifact lo scarica chiunque abbia accesso in
+      # lettura alla repo. Nel job non ci sono secret di produzione: le chiavi
+      # sono quelle dello stack locale, e la password degli E2E è già nel repo.
+      # Sul primo artifact (corsa 48585831300, PR #304) non c'erano token di
+      # GitHub né `sb_secret_`; `service_role` compare solo come nome di ruolo
+      # nei log di auth, db, storage e realtime; il riferimento del progetto di
+      # produzione solo nel commento di una migrazione, già pubblico qui.
+      #
+      # La raccolta non rende verde niente: il job è già rosso quando parte, e
+      # se la raccolta stessa fallisce il caricamento parte lo stesso.
+      - name: Raccolta per la diagnosi (log dei container e rapporto di Playwright)
+        if: failure()
+        run: |
+          dir="$RUNNER_TEMP/e2e-failure"
+          mkdir -p "$dir/containers"
+          for report in playwright-report test-results; do
+            if [ -d "$report" ]; then cp -R "$report" "$dir/"; fi
+          done
+          names=$(docker ps -a --filter label=com.supabase.cli.project --format '{{.Names}}')
+          if [ -z "$names" ]; then
+            echo "::error::Nessun container con l'etichetta com.supabase.cli.project: i log dello stack non ci sono."
+            exit 1
+          fi
+          for name in $names; do
+            # Un container che non risponde non deve togliere i log degli altri.
+            docker logs --timestamps "$name" > "$dir/containers/$name.log" 2>&1 \
+              || echo "::warning::docker logs non ha risposto per $name"
+          done
+          ls -l "$dir" "$dir/containers"
+
+      - name: Artifact per la diagnosi
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-failure-diagnostics-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e2e-failure
+          retention-days: 14
+          if-no-files-found: warn
