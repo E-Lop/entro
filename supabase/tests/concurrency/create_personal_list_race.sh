@@ -3,10 +3,11 @@
 #
 # È la gara che fra febbraio e marzo 2026 ha dato due liste a due utenti in
 # produzione. pgTAP non la può provare, perché un test gira in una
-# transazione sola: qui le sessioni sono due psql separati, e si sovrappongono
-# per costruzione. La prima chiama la RPC dentro una transazione che resta
-# aperta per un attimo dopo l'insert; la seconda chiama mentre la prima non ha
-# ancora committato. Il caso peggiore capita così a ogni giro, non per caso.
+# transazione sola: qui le sessioni sono due psql separati, messe in ordine dal
+# cancello di race_gate.sh. La prima chiama la RPC dentro una transazione che
+# resta aperta dopo l'insert; la seconda chiama mentre la prima non ha ancora
+# committato, e il giro prosegue solo quando risulta bloccata da lei. Il caso
+# peggiore capita così a ogni giro, non per caso.
 #
 # A ogni giro si controlla: tutte e due le risposte con success, lo stesso
 # list_id, una riga sola in list_members, nessuna lista senza membri.
@@ -24,12 +25,13 @@ CLAIMS="{\"sub\":\"${USER_ID}\",\"role\":\"authenticated\"}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/create-personal-list-race.XXXXXX")"
 
 sql() { psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 "$@"; }
+source "$(dirname "$0")/race_gate.sh"
 
 remove_user() {
   sql -c "delete from public.lists where created_by = '${USER_ID}';
           delete from auth.users where id = '${USER_ID}';" >/dev/null || true
 }
-trap 'remove_user; rm -rf "$WORK"' EXIT
+trap 'race_sessions_end; remove_user; rm -rf "$WORK"' EXIT
 
 # La chiamata come la fa PostgREST: ruolo authenticated e claims della sessione.
 call() {
@@ -39,7 +41,7 @@ begin;
 select set_config('request.jwt.claims', '${CLAIMS}', true) \g /dev/null
 set local role authenticated;
 select list_id || '|' || success || '|' || coalesce(error_message, '') from public.create_personal_list();
-select pg_sleep(${hold}) \g /dev/null
+${hold}
 commit;
 SQL
 }
@@ -54,11 +56,14 @@ for round in $(seq 1 "$ROUNDS"); do
   # Senza lista, come quando il trigger di registrazione non l'ha creata.
   sql -c "delete from public.lists where created_by = '${USER_ID}';" >/dev/null
 
-  call 0.5 >"$WORK/first" 2>"$WORK/first.err" &
+  gate_close
+  PGAPPNAME=race-first call "$GATE_HOLD" >"$WORK/first" 2>"$WORK/first.err" &
   first_pid=$!
-  sleep 0.2
-  call 0 >"$WORK/second" 2>"$WORK/second.err" &
+  wait_for 'la prima è ferma al cancello' "$FIRST_AT_GATE"
+  PGAPPNAME=race-second call '' >"$WORK/second" 2>"$WORK/second.err" &
   second_pid=$!
+  wait_for 'la seconda aspetta la prima' "$SECOND_BLOCKED_BY_FIRST"
+  gate_open
   wait "$first_pid" "$second_pid" || true
 
   first="$(cat "$WORK/first")"
