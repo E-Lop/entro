@@ -132,6 +132,12 @@ jobs:
       #   README non dice cosa succede. `git ls-remote --exit-code` risponde 2
       #   se il ramo manca; ogni altro errore ferma la CI invece di ripiegare
       #   in silenzio su `main`.
+      # - `ls-remote` gira in `$RUNNER_TEMP`, fuori dalla repo: il primo
+      #   checkout salva nella sua configurazione git un'intestazione
+      #   `AUTHORIZATION` col `GITHUB_TOKEN` di questa repo
+      #   (`persist-credentials`, attivo di default), e git la manderebbe al
+      #   posto delle credenziali dell'URL. Su entro-mobile, privato, la
+      #   prima corsa era fallita così: «Repository not found».
       - name: Ramo gemello di entro-mobile
         id: twin
         env:
@@ -141,7 +147,7 @@ jobs:
           ref=main
           if [ -n "$HEAD_REF" ]; then
             rc=0
-            git ls-remote --exit-code --heads "https://x-access-token:$TWIN_TOKEN@github.com/E-Lop/entro-mobile.git" "refs/heads/$HEAD_REF" >/dev/null || rc=$?
+            git -C "$RUNNER_TEMP" ls-remote --exit-code --heads "https://x-access-token:$TWIN_TOKEN@github.com/E-Lop/entro-mobile.git" "refs/heads/$HEAD_REF" >/dev/null || rc=$?
             case "$rc" in
               0) ref="$HEAD_REF" ;;
               2) ;;
