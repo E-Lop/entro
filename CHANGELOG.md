@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.3] - 2026-12-14
+
+### Changed
+- **Nel job «Guardiani di famiglia» la CI legge entro-mobile dal ramo con lo stesso nome della PR, se esiste, altrimenti da `main`** ([entro-family#96](https://github.com/E-Lop/entro-family/issues/96)). I guardiani di parità confrontano file di entro con i loro gemelli in entro-mobile, e il checkout di entro-mobile leggeva sempre `main`. Una modifica fatta ai due lati con due PR aperte insieme rendeva rossa la CI di tutte e due, perché ciascuna si confrontava con il `main` vecchio dell'altra: è successo il 7, il 18 e il 29 settembre. Ora un passo prima del checkout controlla con `git ls-remote` se in entro-mobile c'è un ramo con il nome della PR e lo legge solo se il nome restituito è esattamente `refs/heads/<ramo>`, perché il pattern di `ls-remote` si confronta con la coda del ref e un ramo `archive/refs/heads/topic` passerebbe per `topic`; altrimenti legge `main`, e lo fa anche sul `push` a `main`. Il log dice il ramo della PR e quello letto. Se `ls-remote` fallisce per un altro motivo, il job si ferma invece di passare. Il nome del ramo entra nello script da `env:`, perché GitHub lo considera un valore non fidato. Prima del controllo sul nome esatto, provato con una coppia di PR di prova, chiuse senza merge, con la stessa modifica ai due lati di un file sotto guardiano: senza ramo gemello la CI di entro legge `main` ed è rossa, con il ramo gemello è verde in tutte e due le repo.
+
+  L'app non cambia: nessun file che il browser scarica è stato toccato.
+
 ## [1.24.2] - 2026-12-11
 
 ### Security
@@ -1438,7 +1445,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.2...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.3...HEAD
+[1.24.3]: https://github.com/E-Lop/entro/compare/v1.24.2...v1.24.3
 [1.24.2]: https://github.com/E-Lop/entro/compare/v1.24.1...v1.24.2
 [1.24.1]: https://github.com/E-Lop/entro/compare/v1.24.0...v1.24.1
 [1.24.0]: https://github.com/E-Lop/entro/compare/v1.23.0...v1.24.0
