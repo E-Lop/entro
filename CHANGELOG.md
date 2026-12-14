@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.2] - 2026-12-11
+
+### Security
+- **L'estensione `pg_graphql` è spenta per scelta in ogni ambiente in cui girano le migrazioni, e un test impedisce di riaccenderla per sbaglio** ([entro-family#91](https://github.com/E-Lop/entro-family/issues/91)). Nessun client di entro usa GraphQL: la PWA ed entro-mobile parlano con la Data API REST e con le RPC. Con l'estensione accesa, `/graphql/v1` risponde alle query GraphQL, che nessuno fa. Senza estensione l'endpoint risponde solo «pg_graphql extension is not enabled.». Fino a questa release nessuna migrazione accendeva o spegneva l'estensione, quindi lo stato di un ambiente dipendeva dal default dell'immagine di Supabase. La migrazione `20261210120000_disable_pg_graphql.sql` la toglie con `drop extension if exists`, che funziona sia dove l'estensione c'è sia dove non c'è. In un progetto nuovo o con un'immagine che la accenda di default ci pensa la migrazione. Il test pgTAP `supabase/tests/pg_graphql_absent.test.sql` gira in CI e in locale, dopo le migrazioni. Fallisce se una migrazione successiva riaccende l'estensione. Se questa migrazione sparisce, fallisce solo dove l'estensione è accesa comunque, come uno stack di sviluppo che l'ha già installata: altrove controlla soltanto che l'estensione manchi. Riaccenderla resta una decisione del maintainer, con l'introspezione spenta. I tipi generati non cambiano.
+
+  L'app non cambia: REST, RPC, Auth e Storage restano come sono.
+
 ## [1.24.1] - 2026-12-11
 
 ### Fixed
@@ -1431,7 +1438,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.1...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.2...HEAD
+[1.24.2]: https://github.com/E-Lop/entro/compare/v1.24.1...v1.24.2
 [1.24.1]: https://github.com/E-Lop/entro/compare/v1.24.0...v1.24.1
 [1.24.0]: https://github.com/E-Lop/entro/compare/v1.23.0...v1.24.0
 [1.23.0]: https://github.com/E-Lop/entro/compare/v1.22.5...v1.23.0
