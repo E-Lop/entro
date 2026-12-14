@@ -133,6 +133,11 @@ jobs:
       #   README non dice cosa succede. `git ls-remote --exit-code` risponde 2
       #   se il ramo manca; ogni altro errore ferma la CI invece di ripiegare
       #   in silenzio su `main`.
+      # - Il pattern di `ls-remote` si confronta con la *coda* del ref
+      #   (`git help ls-remote`, «<patterns>»): `refs/heads/topic` trova anche
+      #   `refs/heads/archive/refs/heads/topic`, e l'uscita è 0. Il ramo si
+      #   legge solo se fra i ref restituiti c'è esattamente
+      #   `refs/heads/<ramo>`; altrimenti si legge `main`.
       # - `ls-remote` gira in `$RUNNER_TEMP`, fuori dalla repo: il primo
       #   checkout salva nella sua configurazione git un'intestazione
       #   `AUTHORIZATION` col `GITHUB_TOKEN` di questa repo
@@ -148,9 +153,9 @@ jobs:
           ref=main
           if [ -n "$HEAD_REF" ]; then
             rc=0
-            git -C "$RUNNER_TEMP" ls-remote --exit-code --heads "https://x-access-token:$TWIN_TOKEN@github.com/E-Lop/entro-mobile.git" "refs/heads/$HEAD_REF" >/dev/null || rc=$?
+            out=$(git -C "$RUNNER_TEMP" ls-remote --exit-code --heads "https://x-access-token:$TWIN_TOKEN@github.com/E-Lop/entro-mobile.git" "refs/heads/$HEAD_REF") || rc=$?
             case "$rc" in
-              0) ref="$HEAD_REF" ;;
+              0) if printf '%s\n' "$out" | cut -f2 | grep -Fxq "refs/heads/$HEAD_REF"; then ref="$HEAD_REF"; fi ;;
               2) ;;
               *) echo "::error::git ls-remote su entro-mobile è fallito con $rc"; exit 1 ;;
             esac
