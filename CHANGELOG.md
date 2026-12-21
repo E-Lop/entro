@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.4] - 2026-12-21
+
+### Security
+- **`semver` portato alle versioni corrette per [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)** ([#310](https://github.com/E-Lop/entro/issues/310)). L'advisory, pubblicata il 15 dic 2026, è un ReDoS nel parsing dei range, di gravità media. Il lock installava `semver` 7.8.5 in radice, chiesto da `@typescript-eslint/typescript-estree` e `sharp`, e sei copie 6.3.1 annidate sotto Babel. `npm update semver` le porta a 7.8.6 e 6.3.2: nel lock cambiano solo quelle sette voci, e `package.json` resta com'è, perché ogni chiamante accetta la correzione con il caret che già dichiara. `npm audit` non elenca più `semver`; le altre undici segnalazioni, già valutate, restano identiche.
+
+  Tocca solo gli strumenti di sviluppo: `npm ls semver --omit=dev --all` non trova nessuna copia, e la PWA servita non cambia.
+
 ## [1.24.3] - 2026-12-14
 
 ### Changed
@@ -1445,7 +1452,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.3...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.4...HEAD
+[1.24.4]: https://github.com/E-Lop/entro/compare/v1.24.3...v1.24.4
 [1.24.3]: https://github.com/E-Lop/entro/compare/v1.24.2...v1.24.3
 [1.24.2]: https://github.com/E-Lop/entro/compare/v1.24.1...v1.24.2
 [1.24.1]: https://github.com/E-Lop/entro/compare/v1.24.0...v1.24.1
