@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.5] - 2026-12-21
+
+### Security
+- **`vite` portato da 8.3.4 a 8.4.3 per [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7)** ([#312](https://github.com/E-Lop/entro/issues/312)). L'advisory, pubblicata il 16 dic 2026 e di gravità critica, riguarda il server di sviluppo esposto in rete: una richiesta HTTP può leggere file fuori dalla lista consentita ed eseguire codice sul server. La 8.3.4 era nel range vulnerabile `>= 8.3.0, < 8.3.7`. Con `vite.config.ts` e lo script `dev` di entro il server ascolta solo in locale; era esposto chi lanciava `npm run dev -- --host`, per esempio per provare la PWA da un telefono. `npm update vite` porta con sé `rolldown` da 1.2.14 a 1.4.0 con i suoi binari per piattaforma e `@oxc-project/types`, e aggiunge due pacchetti opzionali: in tutto 20 voci del lock. `package.json` cambia solo nella versione: il range `^8.0.16` accetta già la 8.4.3. La 1.24.4 dava per valutate tutte le altre segnalazioni di `npm audit`, compresa questa di `vite`: era un errore, perché il confronto era sui nomi dei pacchetti e non sulle advisory.
+
+  Il comportamento dell'app non cambia: la PWA servita è un build statico, che l'advisory non tocca. Il build con la 8.4.3 produce lo stesso elenco di file, lo stesso precache del service worker e un manifest identico; i chunk JavaScript cambiano di pochi byte ciascuno, e il totale scende dello 0,02%.
+
 ## [1.24.4] - 2026-12-21
 
 ### Security
@@ -1452,7 +1459,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.4...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.5...HEAD
+[1.24.5]: https://github.com/E-Lop/entro/compare/v1.24.4...v1.24.5
 [1.24.4]: https://github.com/E-Lop/entro/compare/v1.24.3...v1.24.4
 [1.24.3]: https://github.com/E-Lop/entro/compare/v1.24.2...v1.24.3
 [1.24.2]: https://github.com/E-Lop/entro/compare/v1.24.1...v1.24.2
