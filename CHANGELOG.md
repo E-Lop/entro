@@ -5,6 +5,14 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.6] - 2026-12-22
+
+### Security
+- **`parse5` portato da 8.0.0 a 8.1.1 per [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)** ([#317](https://github.com/E-Lop/entro/issues/317)). L'advisory è di gravità alta: due low surrogate consecutivi nel testo da leggere fanno lanciare al parser un'eccezione non gestita. L'unica copia arriva da `jsdom`, l'ambiente dei test. `npm update parse5` cambia nel lock solo `parse5` e la sua dipendenza `entities`, da 6.0.1 a 9.0.0; `package.json` cambia solo nella versione, perché `jsdom` accetta già la correzione.
+- **La segnalazione di `glob` [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) esce da quelle accettate** in `scripts/weekly-audit.mjs`. L'advisory ora riguarda solo la serie 14, dalla 14.0.0 alla 14.0.5, e qui è installata la 11.1.0. Le altre tre accettate restano, con la valutazione nella [#253](https://github.com/E-Lop/entro/issues/253).
+
+  L'app non cambia: `parse5` è solo una dipendenza di sviluppo.
+
 ## [1.24.5] - 2026-12-21
 
 ### Security
@@ -1459,7 +1467,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.5...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.6...HEAD
+[1.24.6]: https://github.com/E-Lop/entro/compare/v1.24.5...v1.24.6
 [1.24.5]: https://github.com/E-Lop/entro/compare/v1.24.4...v1.24.5
 [1.24.4]: https://github.com/E-Lop/entro/compare/v1.24.3...v1.24.4
 [1.24.3]: https://github.com/E-Lop/entro/compare/v1.24.2...v1.24.3
