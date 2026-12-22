@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
-import { versionFile } from './scripts/versionFile'
+import { versionFile } from './scripts/versionFile.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -56,15 +56,15 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   build: {
     rolldownOptions: {
       output: {
         // Rolldown non supporta più manualChunks in forma oggetto:
-        // si usa advancedChunks.groups con regex sul path del modulo.
-        advancedChunks: {
+        // si usa codeSplitting.groups con regex sul path del modulo.
+        codeSplitting: {
           groups: [
             { name: 'react-vendor', test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom)[\\/]/ },
             { name: 'react-query', test: /[\\/]node_modules[\\/]@tanstack[\\/]react-query[\\/]/ },

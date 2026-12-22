@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
-import base from './vitest.config'
-import { smokeTestOptions } from './tests/smoke/vitestOptions'
+import base from './vitest.config.ts'
+import { smokeTestOptions } from './tests/smoke/vitestOptions.ts'
 
 /**
  * La suite di smoke API (#187), fuori da `npm test`.

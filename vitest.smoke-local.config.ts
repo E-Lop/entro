@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config'
-import base from './vitest.config'
+import base from './vitest.config.ts'
 
 /**
  * `npm run smoke:local`: la suite di smoke sul Supabase locale, con le

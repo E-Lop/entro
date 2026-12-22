@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config'
-import base from './vitest.config'
+import base from './vitest.config.ts'
 
 /**
  * I guardiani di famiglia (#149): i test che confrontano entro con i repo

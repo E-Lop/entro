@@ -5,7 +5,7 @@
  */
 import { BaseSequencer, type TestSpecification } from 'vitest/node'
 import type { ViteUserConfig } from 'vitest/config'
-import { SmokeReporter } from './reporter'
+import { SmokeReporter } from './reporter.ts'
 
 /** I file nell'ordine del loro nome: a, poi b, poi c. */
 class ByNameSequencer extends BaseSequencer {
