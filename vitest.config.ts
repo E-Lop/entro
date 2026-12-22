@@ -6,7 +6,7 @@ const nodeMajor = Number(process.versions.node.split('.')[0])
 export default defineConfig({
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
       // `foodSchemaParity.test.ts` carica lo schema gemello di entro-mobile, che
       // è un file **fuori** da questo progetto e risolverebbe `zod` sul proprio
       // `node_modules` (4.4.3 là, 4.3.5 qui all'11 set 2026). Il confronto
@@ -17,7 +17,7 @@ export default defineConfig({
       // Il modo in cui fallisce senza questo alias merita di essere scritto,
       // perché non si riconosce: `expected [Function ZodObject] to be [Function
       // ZodObject] — Compared values have no visual difference`.
-      zod: path.resolve(__dirname, './node_modules/zod'),
+      zod: path.resolve(import.meta.dirname, './node_modules/zod'),
     },
   },
   test: {

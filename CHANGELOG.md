@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.8] - 2026-12-22
+
+### Changed
+- **Il build e i test non mostrano più gli avvisi di deprecazione che dipendono dalla nostra configurazione** ([#315](https://github.com/E-Lop/entro/issues/315)). In `vite.config.ts` i gruppi di chunk passano da `advancedChunks`, deprecato in Rolldown, a `codeSplitting`, con gli stessi nomi e le stesse espressioni. Le configurazioni di Vite e di Vitest usano `import.meta.dirname` al posto di `__dirname`, e gli import relativi hanno l'estensione `.ts`: è ciò che chiede `configLoader: 'native'`, che Vite prevede di rendere predefinito in una futura versione maggiore. Con una configurazione in TypeScript quel caricamento vuole Node 22.18 o successivo; per ora resta attivo quello di oggi.
+
+  L'app non cambia: a parità di commit dichiarato in `version.json`, il build produce gli stessi file, byte per byte. Resta l'avviso su `inlineDynamicImports`, che viene da `vite-plugin-pwa` ([#319](https://github.com/E-Lop/entro/issues/319)).
+
 ## [1.24.7] - 2026-12-22
 
 ### Changed
@@ -1474,7 +1481,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.7...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.8...HEAD
+[1.24.8]: https://github.com/E-Lop/entro/compare/v1.24.7...v1.24.8
 [1.24.7]: https://github.com/E-Lop/entro/compare/v1.24.6...v1.24.7
 [1.24.6]: https://github.com/E-Lop/entro/compare/v1.24.5...v1.24.6
 [1.24.5]: https://github.com/E-Lop/entro/compare/v1.24.4...v1.24.5
