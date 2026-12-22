@@ -8,9 +8,9 @@ e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 ## [1.24.7] - 2026-12-22
 
 ### Changed
-- **`postcss` esce dagli `overrides`, e Vite riceve la versione che dichiara** ([#316](https://github.com/E-Lop/entro/issues/316)). L'override `^8.5.26` era della 1.11.10, quando `tailwindcss` portava con sé una `postcss` vulnerabile. Teneva però la 8.5.26 in tutto l'albero, mentre `vite` 8.4.3 chiede `^8.5.35`. Oggi basta la dipendenza di sviluppo diretta, che ha lo stesso minimo, sopra tutte le versioni vulnerabili note, e tiene una copia sola. Nel lock `postcss` passa da 8.5.26 a 8.5.35, `nanoid` da 3.3.18 a 3.3.20 e `source-map-js` da 1.2.2 a 1.3.0
+- **`postcss` esce dagli `overrides`, e Vite riceve la versione che dichiara** ([#316](https://github.com/E-Lop/entro/issues/316)). L'override `^8.5.26` era della 1.11.10, quando `tailwindcss` portava con sé una `postcss` vulnerabile. Teneva però la 8.5.26 in tutto l'albero, mentre `vite` 8.4.3 chiede `^8.5.35`. Oggi basta la dipendenza di sviluppo diretta: il suo minimo è lo stesso `^8.5.26` dell'override, sopra tutte le versioni vulnerabili note, e tiene una copia sola. Nel lock `postcss` passa da 8.5.26 a 8.5.35, `nanoid` da 3.3.18 a 3.3.20 e `source-map-js` da 1.2.2 a 1.3.0.
 
-  L'app non cambia: il build produce gli stessi file, byte per byte.
+  L'app non cambia: a parità di commit dichiarato in `version.json`, il build produce gli stessi file, byte per byte.
 
 ## [1.24.6] - 2026-12-22
 
