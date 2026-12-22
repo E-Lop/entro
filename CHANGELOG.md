@@ -5,6 +5,15 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.10] - 2026-12-22
+
+### Fixed
+- **La scansione propone la quantità giusta** ([#321](https://github.com/E-Lop/entro/issues/321)). La quantità si ricavava dal testo della confezione, e sbagliava: «250 ml» diventava 250 l, «33 cl» 33 l, «1,5 l» 1 l, «6 x 330 ml» 6 l. Ora si legge dai campi `product_quantity` e `product_quantity_unit` di Open Food Facts, già in grammi o millilitri. Da 1000 in su si passa a kg o l, e per una confezione multipla vale il totale. Se il dato manca, la scansione non propone nessuna quantità. Le righe già salvate non cambiano.
+- **Un prodotto assente e una ricerca fallita si distinguono, in italiano** ([#321](https://github.com/E-Lop/entro/issues/321)). Per un codice che Open Food Facts non conosce si leggeva «HTTP error! status: 404». Ora si legge «Prodotto non trovato nel database Open Food Facts», e quando la richiesta non riesce «Ricerca del prodotto non riuscita. Controlla la connessione e riprova.». Il codice si salva in tutti e due i casi.
+
+### Changed
+- **La ricerca usa l'API v3 di Open Food Facts** al posto della v2, che la documentazione dichiara deprecata ([#321](https://github.com/E-Lop/entro/issues/321)).
+
 ## [1.24.9] - 2026-12-22
 
 ### Fixed
@@ -1488,7 +1497,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.9...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.10...HEAD
+[1.24.10]: https://github.com/E-Lop/entro/compare/v1.24.9...v1.24.10
 [1.24.9]: https://github.com/E-Lop/entro/compare/v1.24.8...v1.24.9
 [1.24.8]: https://github.com/E-Lop/entro/compare/v1.24.7...v1.24.8
 [1.24.7]: https://github.com/E-Lop/entro/compare/v1.24.6...v1.24.7

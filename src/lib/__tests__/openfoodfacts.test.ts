@@ -7,8 +7,8 @@
  * Ora si aggancia a `categories.name`, l'identificativo stabile del bundle
  * (`entro-family/core/categories.md`), che non cambia se cambia il nome a schermo.
  */
-import { describe, expect, it } from 'vitest'
-import { mapProductToFormData } from '@/lib/openfoodfacts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fetchProductByBarcode, mapProductToFormData } from '@/lib/openfoodfacts'
 
 // Le categorie come le consegna il database: `name` stabile, `name_it` a schermo.
 const categories = [
@@ -57,5 +57,149 @@ describe('mapProductToFormData — la categoria', () => {
 describe('mapProductToFormData — la posizione', () => {
   it('non propone una posizione: la decide la categoria, come quando la si sceglie a mano', () => {
     expect(mapProductToFormData(product('beverages'), categories)).not.toHaveProperty('storage_location')
+  })
+})
+
+/** #321 — la quantità dai campi strutturati, mai dal testo della confezione. */
+describe('mapProductToFormData — la quantità', () => {
+  const amount = (product_quantity: unknown, product_quantity_unit: unknown, quantity?: string) => {
+    const mapped = mapProductToFormData(
+      { ...product('dairies'), quantity, product_quantity, product_quantity_unit } as never,
+      categories
+    )
+    return [mapped.quantity, mapped.quantity_unit]
+  }
+
+  it.each([
+    ['33 cl', 330, 'ml', 330, 'ml'],
+    ['33 cl', '330.0', 'ml', 330, 'ml'],
+    ['250 ml', 250, 'ml', 250, 'ml'],
+    ['1 l', 1000, 'ml', 1, 'l'],
+    ['1,5 l', 1500, 'ml', 1.5, 'l'],
+    ['6 x 330 ml', 1980, 'ml', 1.98, 'l'],
+    ['500 g', 500, 'g', 500, 'g'],
+    ['1 kg', 1000, 'g', 1, 'kg'],
+    ['20 fl. oz (591 mL)', 591.47, 'ml', 591.47, 'ml'],
+    ['999,996 g', 999.996, 'g', 1, 'kg'],
+  ])('«%s» (%s %s) diventa %s %s', (text, raw, unit, quantity, quantityUnit) => {
+    expect(amount(raw, unit, text)).toEqual([quantity, quantityUnit])
+  })
+
+  it.each([
+    ['quantità assente', undefined, 'g'],
+    ['unità assente', 500, undefined],
+    ['unità sconosciuta', 6, 'oz'],
+    ['zero', 0, 'g'],
+    ['sotto la precisione della colonna', 0.001, 'g'],
+    ['negativa', -5, 'g'],
+    ['testo non numerico', 'circa 500', 'g'],
+    ['testo vuoto', '', 'g'],
+    ['null', null, 'g'],
+  ])('%s: restano vuote tutte e due, anche se il testo ha un numero', (_, raw, unit) => {
+    expect(amount(raw, unit, '500 g')).toEqual([undefined, undefined])
+  })
+})
+
+/** #321 — «non esiste» e «non sono riuscito a chiederlo» sono due esiti. */
+describe('fetchProductByBarcode', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const respond = (status: number, body: unknown) => {
+    const fetchMock = vi.fn(async () =>
+      new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('interroga la v3 con le sole cifre, senza intestazioni', async () => {
+    const fetchMock = respond(200, { status: 'success', product: { code: '8076800195057' } })
+
+    const { data } = await fetchProductByBarcode('8076800-195057 ')
+
+    expect(data?.code).toBe('8076800195057')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://world.openfoodfacts.org/api/v3/product/8076800195057',
+      {}
+    )
+  })
+
+  it('un UPC-A di 12 cifre risponde con un avviso, ed è comunque trovato', async () => {
+    respond(200, { status: 'success_with_warnings', product: { code: '0049000042566' } })
+
+    expect((await fetchProductByBarcode('049000042566')).data?.code).toBe('0049000042566')
+  })
+
+  it('passa il segnale e le intestazioni a chi li chiede', async () => {
+    const fetchMock = respond(200, { status: 'success', product: { code: '80177173' } })
+    const { signal } = new AbortController()
+
+    await fetchProductByBarcode('80177173', { signal, headers: { 'User-Agent': 'Entro/1' } })
+
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), {
+      signal,
+      headers: { 'User-Agent': 'Entro/1' },
+    })
+  })
+
+  it('404 con product_not_found: il prodotto non esiste', async () => {
+    respond(404, { status: 'failure', result: { id: 'product_not_found' } })
+
+    const { data, error } = await fetchProductByBarcode('8076800195058')
+
+    expect(data).toBeNull()
+    expect(error?.reason).toBe('not-found')
+    expect(error?.message).toBe('Prodotto non trovato nel database Open Food Facts')
+  })
+
+  it.each([
+    ['404 di altro genere', 404, { status: 'failure', result: { id: 'altro' } }],
+    ['404 con una pagina HTML', 404, '<!DOCTYPE html>'],
+    ['429', 429, {}],
+    ['500', 500, { status: 'failure', result: { id: 'product_not_found' } }],
+    ['corpo illeggibile', 200, '<!DOCTYPE html>'],
+    ['risposta senza prodotto', 200, { status: 'success' }],
+    ['product_not_found senza il 404', 200, { result: { id: 'product_not_found' } }],
+  ])('%s: la ricerca è fallita', async (_, status, body) => {
+    respond(status, body)
+
+    const { data, error } = await fetchProductByBarcode('8076800195057')
+
+    expect(data).toBeNull()
+    expect(error?.reason).toBe('failed')
+    expect(error?.message).toBe(
+      'Ricerca del prodotto non riuscita. Controlla la connessione e riprova.'
+    )
+  })
+
+  it('rete assente: la ricerca è fallita, senza il messaggio del browser', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+
+    const { error } = await fetchProductByBarcode('8076800195057')
+
+    expect(error?.reason).toBe('failed')
+    expect(error?.message).not.toContain('fetch')
+  })
+
+  it('richiesta interrotta: la ricerca è fallita', async () => {
+    const fetchMock = vi.fn((_: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('Aborted')))
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+    const lookup = fetchProductByBarcode('8076800195057', { signal: controller.signal })
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal)
+    controller.abort()
+
+    expect((await lookup).error?.reason).toBe('failed')
+  })
+
+  it('un codice troppo corto non fa partire nessuna richiesta', async () => {
+    const fetchMock = respond(200, {})
+
+    expect((await fetchProductByBarcode('1234567')).error?.message).toBe('Barcode non valido')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

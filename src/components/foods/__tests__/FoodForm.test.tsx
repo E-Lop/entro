@@ -359,6 +359,7 @@ describe('FoodForm — il barcode scansionato', () => {
 
   afterEach(() => {
     cleanup()
+    vi.unstubAllGlobals()
   })
 
   async function scan(user: ReturnType<typeof userEvent.setup>, code: string) {
@@ -429,6 +430,41 @@ describe('FoodForm — il barcode scansionato', () => {
 
     const { container } = render(<FoodForm mode="create" onSubmit={mockOnSubmit} />)
     await scan(user, '9999999999999')
+    await user.type(screen.getByLabelText(/Nome \*/), 'Prodotto ignoto')
+    await user.selectOptions(screen.getByLabelText(/Categoria \*/), 'cat-1')
+    fireEvent.change(screen.getByLabelText(/Data di scadenza \*/), {
+      target: { value: '2026-09-04' },
+    })
+    await sendForm(container)
+
+    await waitFor(() => expect(mockOnSubmit).toHaveBeenCalled())
+    expect(mockOnSubmit.mock.calls[0][1]).toBe('9999999999999')
+  })
+
+  // #321: con la ricerca vera, solo la rete è finta. Prima si leggeva
+  // «HTTP error! status: 404».
+  it.each([
+    [
+      'prodotto assente',
+      () => Promise.resolve(new Response('{"result":{"id":"product_not_found"}}', { status: 404 })),
+      'Prodotto non trovato nel database Open Food Facts',
+    ],
+    [
+      'rete assente',
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      'Ricerca del prodotto non riuscita. Controlla la connessione e riprova.',
+    ],
+  ])('%s: messaggio in italiano, e il codice si salva', async (_, respond, message) => {
+    const user = userEvent.setup()
+    const { fetchProductByBarcode } =
+      await vi.importActual<typeof import('@/lib/openfoodfacts')>('@/lib/openfoodfacts')
+    mockFetchProduct.mockImplementation(fetchProductByBarcode)
+    vi.stubGlobal('fetch', vi.fn(respond))
+
+    const { container } = render(<FoodForm mode="create" onSubmit={mockOnSubmit} />)
+    await scan(user, '9999999999999')
+    expect(await screen.findByText(message)).toBeInTheDocument()
+
     await user.type(screen.getByLabelText(/Nome \*/), 'Prodotto ignoto')
     await user.selectOptions(screen.getByLabelText(/Categoria \*/), 'cat-1')
     fireEvent.change(screen.getByLabelText(/Data di scadenza \*/), {

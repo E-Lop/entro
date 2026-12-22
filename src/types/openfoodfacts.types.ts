@@ -17,7 +17,11 @@ export interface OpenFoodFactsProduct {
   image_url?: string
   image_front_url?: string
   image_front_small_url?: string
+  /** Il testo della confezione, «6 x 330 ml»: non si interpreta (entro#321). */
   quantity?: string
+  /** La quantità totale già convertita, in `product_quantity_unit`. A volte è una stringa. */
+  product_quantity?: number | string
+  product_quantity_unit?: string
   packaging?: string
   expiration_date?: string
   serving_quantity?: string
@@ -32,12 +36,13 @@ export interface OpenFoodFactsProduct {
 }
 
 /**
- * API response wrapper
+ * La risposta dell'API v3. `status` non basta a riconoscere un prodotto
+ * trovato: con un UPC-A di 12 cifre vale `success_with_warnings`.
  */
 export interface OpenFoodFactsResponse {
-  status: number
-  status_verbose: string
+  status: string
   code: string
+  result?: { id: string }
   product?: OpenFoodFactsProduct
 }
 
