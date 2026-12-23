@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.9] - 2026-12-23
+
+### Fixed
+- **La CI non esce più rossa con tutti i test passati per un timer di Radix** ([#323](https://github.com/E-Lop/entro/issues/323)). Quando un dialog si smonta, `FocusScope` lascia in sospeso un `setTimeout(0)`. Se Vitest toglieva jsdom prima che scattasse, il timer lanciava «parameter 1 is not of type 'Event'», e la corsa falliva: è successo il 22 dic nella PR #322, con 1108 test passati su 1108. Ora `src/test/setup.ts` aspetta un giro di timer alla fine di ogni file di test con jsdom.
+
+  L'app non cambia: la modifica riguarda solo i test.
+
 ## [1.24.8] - 2026-12-22
 
 ### Changed
@@ -1481,7 +1488,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.8...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.9...HEAD
+[1.24.9]: https://github.com/E-Lop/entro/compare/v1.24.8...v1.24.9
 [1.24.8]: https://github.com/E-Lop/entro/compare/v1.24.7...v1.24.8
 [1.24.7]: https://github.com/E-Lop/entro/compare/v1.24.6...v1.24.7
 [1.24.6]: https://github.com/E-Lop/entro/compare/v1.24.5...v1.24.6

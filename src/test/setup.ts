@@ -1,3 +1,4 @@
+import { afterAll } from 'vitest'
 import { makeLocalStorage } from './localStorage'
 
 // Install a working `localStorage` global for every test file. Node 25+ defines a
@@ -11,3 +12,13 @@ Object.defineProperty(globalThis, 'localStorage', {
   writable: true,
   configurable: true,
 })
+
+// Quando un dialog si smonta, FocusScope di Radix programma un `setTimeout(0)`. Se
+// scatta dopo che Vitest ha tolto jsdom, manda il `CustomEvent` di Node a un elemento
+// di jsdom, e la corsa fallisce con tutti i test verdi (#323). I ganci "after" girano
+// in ordine inverso, quindi questo è l'ultimo. `setTimeout` si legge qui perché un
+// file può lasciare attivi i timer finti.
+const realSetTimeout = globalThis.setTimeout
+if (typeof window !== 'undefined') {
+  afterAll(() => new Promise<void>((resolve) => realSetTimeout(resolve, 0)))
+}
