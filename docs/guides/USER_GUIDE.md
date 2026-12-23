@@ -80,7 +80,7 @@ Se hai ricevuto un codice invito, vedi [Accettare un invito](#accettare-un-invit
 
 Quando scegli la categoria, la posizione si compila da sola: Latticini va in frigo, Surgelati in freezer, Pane e Pasta in dispensa. Se la posizione l'hai già scelta tu, la categoria non la cambia. Vale per gli alimenti nuovi: in modifica la posizione resta quella salvata.
 
-Se chiudi il modulo dopo averci scritto qualcosa (con Esc, cliccando fuori o sulla X), l'app chiede **"Scartare le modifiche?"**. **"Annulla"** ti riporta al modulo com'era, **"Scarta"** lo chiude e perde quello che hai scritto. Se invece ricarichi la pagina, l'avviso è quello del browser.
+Se chiudi il modulo dopo averci scritto qualcosa, o dopo una scansione che l'ha compilato (con Esc, cliccando fuori o sulla X), l'app chiede **"Scartare le modifiche?"**. **"Annulla"** ti riporta al modulo com'era, **"Scarta"** lo chiude e perde quello che hai scritto. Se invece ricarichi la pagina, l'avviso è quello del browser.
 
 Se salvi senza un campo obbligatorio, si riapre la sezione che lo contiene.
 
@@ -89,7 +89,7 @@ Se salvi senza un campo obbligatorio, si riapre la sezione che lo contiene.
 1. Apri il modulo con il pulsante tondo **+** (su computer **"+ Alimento"**)
 2. Clicca **"Scansiona Barcode"**
 3. Inquadra il codice a barre con la fotocamera
-4. L'app compila nome, categoria e posizione, la quantità se è scritta sulla confezione, e nelle note la marca
+4. L'app compila i campi ancora vuoti: nome, categoria e posizione, la quantità se è scritta sulla confezione, e nelle note la marca
 5. Aggiungi la **data di scadenza**, che il codice a barre non contiene, e controlla il resto
 6. Clicca **"Aggiungi alimento"**
 
@@ -293,9 +293,11 @@ Le notifiche vengono inviate una volta al giorno, alle **10:00 d'estate e alle 9
 
 1. La scansione legge il codice a barre del prodotto
 2. Cerca le informazioni su Open Food Facts (database pubblico)
-3. Compila il nome e la categoria. La posizione segue la categoria, come nell'inserimento manuale, a meno che tu non l'abbia già scelta
-4. Se la confezione dichiara un peso o un volume (es. 500 g), compila anche la quantità
-5. Nelle note scrive la marca e le categorie di Open Food Facts; puoi cancellarle o cambiarle prima di salvare
+3. Compila solo i campi vuoti: quello che hai scritto tu resta, anche se l'hai scritto durante la ricerca
+4. Scrive il nome e la categoria. La posizione segue la categoria, come nell'inserimento manuale, a meno che tu non l'abbia già scelta
+5. Se la confezione dichiara un peso o un volume (es. 500 g), compila anche la quantità
+6. Nelle note scrive la marca e le categorie di Open Food Facts; puoi cancellarle o cambiarle prima di salvare
+7. Se scansioni un altro prodotto, i dati del primo che non hai cambiato vengono sostituiti
 
 ### Limiti
 

@@ -70,18 +70,22 @@ const CATEGORY_MAPPINGS: CategoryMapping[] = [
  */
 export class ProductLookupError extends Error {
   readonly reason: 'not-found' | 'failed'
+  /** Il codice HTTP, se una risposta è arrivata ma non è quella attesa: 429, 5xx. */
+  readonly status?: number
 
-  constructor(reason: 'not-found' | 'failed', message: string) {
+  constructor(reason: 'not-found' | 'failed', message: string, status?: number) {
     super(message)
     this.name = 'ProductLookupError'
     this.reason = reason
+    this.status = status
   }
 }
 
-const lookupFailed = () =>
+const lookupFailed = (status?: number) =>
   new ProductLookupError(
     'failed',
-    'Ricerca del prodotto non riuscita. Controlla la connessione e riprova.'
+    'Ricerca del prodotto non riuscita. Controlla la connessione e riprova.',
+    status
   )
 
 /**
@@ -110,7 +114,7 @@ export async function fetchProductByBarcode(
     // Un prodotto assente è un 404 con un corpo che lo dice. Un 404 senza quel
     // corpo viene da altro, e non prova che il prodotto manchi.
     if (!response.ok && response.status !== 404) {
-      return { data: null, error: lookupFailed() }
+      return { data: null, error: lookupFailed(response.status) }
     }
 
     const body: OpenFoodFactsResponse = await response.json()
