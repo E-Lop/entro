@@ -300,9 +300,13 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
     // farebbe perdere proprio i casi in cui serve di più.
     scannedBarcodeRef.current = barcode
     const filled = await productLookup.search(barcode)
-    // Le note stanno in una sezione chiusa: se la ricerca ne scrive di troppo
-    // lunghe, l'errore si deve vedere subito e non al salvataggio. Se è troppo
-    // lungo anche il nome vince lui, come al salvataggio.
+    // Un errore su ciò che la ricerca ha scritto si deve vedere subito, e non al
+    // salvataggio: si apre la sezione che lo contiene. Se sono troppo lunghi sia
+    // il nome sia le note vince il nome, come al salvataggio.
+    if (filled.name && !(await form.trigger('name'))) {
+      setOpenSection('main')
+      return
+    }
     if (!filled.notes || (await form.trigger('notes'))) return
     if (await form.trigger('name')) setOpenSection('details')
   }
@@ -445,16 +449,6 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
                     {productLookup.error}
                   </p>
                 )}
-                {/* Sempre montata: una regione che compare insieme al suo testo
-                    non si annuncia in modo affidabile. */}
-                <div role="status">
-                  {productLookup.nothingToFill && (
-                    <p className="text-sm text-muted-foreground mt-2">
-                      Prodotto trovato. Nessun campo da compilare.
-                    </p>
-                  )}
-                  <ProductAttribution control={form.control} written={productLookup.written} />
-                </div>
               </div>
             )}
 
@@ -695,6 +689,18 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
               )}
             />
           </CollapsibleSection>
+
+          {/* Fuori dalle sezioni, che chiuse sono `inert`: la licenza chiede
+              l'attribuzione anche accanto alle note. Sempre montata: una regione
+              che compare insieme al suo testo non si annuncia in modo affidabile. */}
+          {mode === 'create' && (
+            <div role="status" className="text-sm text-muted-foreground empty:!mt-0">
+              {productLookup.nothingToFill && (
+                <p>Prodotto trovato. Nessun campo da compilare.</p>
+              )}
+              <ProductAttribution control={form.control} written={productLookup.written} />
+            </div>
+          )}
 
           {/* Form Actions - Always visible outside accordion sections */}
           <div className="flex gap-siblings pt-4 border-t">

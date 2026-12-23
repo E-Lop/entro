@@ -302,6 +302,31 @@ describe('FoodForm — cosa scrive una scansione', () => {
     expect(details()).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('nome oltre il limite con «Dettagli aggiuntivi» già aperta: si riaprono i dati, con l’errore', async () => {
+    const answer = pendingLookup()
+    const { user, scan } = setup()
+    await scan('1')
+    await user.click(details())
+    expect(details()).toHaveAttribute('aria-expanded', 'true')
+    await answer(found({ product_name: 'n'.repeat(101) }))
+
+    await waitFor(() => expect(details()).toHaveAttribute('aria-expanded', 'false'))
+    expect(screen.getByRole('button', { name: /Dati alimento/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(field.name()).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('nome valido con «Dettagli aggiuntivi» già aperta: resta aperta', async () => {
+    const answer = pendingLookup()
+    const { user, scan } = setup()
+    await scan('1')
+    await user.click(details())
+    await answer(found(PEAS))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+
+    expect(field.name()).toHaveValue('Orto Piselli')
+    expect(details()).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('note valide scritte dalla ricerca: la sezione resta chiusa', async () => {
     mockFetchProduct.mockResolvedValue(found(PEAS))
     const { scan } = setup()
@@ -363,6 +388,33 @@ describe('FoodForm — cosa scrive una scansione', () => {
     expect(attribution()).toHaveAttribute('href', 'https://world.openfoodfacts.org')
     await user.type(field.name(), ' surgelati')
     expect(attribution()).toBeNull()
+  })
+
+  it('l’attribuzione è visibile con tutte e due le sezioni, in una regione montata da prima', async () => {
+    mockFetchProduct.mockResolvedValue(found(PEAS))
+    const { user, scan } = setup()
+    const region = screen.getByRole('status')
+    expect(region).toBeEmptyDOMElement()
+    await scan('1')
+
+    for (const section of [/Dettagli aggiuntivi/, /Dati alimento/]) {
+      await user.click(screen.getByRole('button', { name: section }))
+      expect(region).toContainElement(attribution())
+      expect(region.closest('[inert]')).toBeNull()
+    }
+  })
+
+  it('«Nessun campo da compilare» si legge anche con «Dettagli aggiuntivi» aperta', async () => {
+    const answer = pendingLookup()
+    const { user, scan } = setup()
+    await user.type(field.name(), 'Mio')
+    await scan('1')
+    await user.click(details())
+    await answer(found({ product_name: 'Cosa' }))
+
+    const message = screen.getByText('Prodotto trovato. Nessun campo da compilare.')
+    expect(screen.getByRole('status')).toContainElement(message)
+    expect(message.closest('[inert]')).toBeNull()
   })
 
   it('un errore imprevisto non lascia il form in attesa', async () => {

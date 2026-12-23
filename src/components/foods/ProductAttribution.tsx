@@ -22,7 +22,7 @@ export function ProductAttribution({
   if (!hasProductData(fillValuesOf(values), written)) return null
 
   return (
-    <p className="text-sm text-muted-foreground mt-2">
+    <p>
       Dati da{' '}
       <a
         href="https://world.openfoodfacts.org"
