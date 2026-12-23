@@ -313,14 +313,14 @@ describe('FoodForm — cosa scrive una scansione', () => {
   })
 
   it('note già troppo lunghe che la ricerca non scrive: la sezione resta chiusa', async () => {
-    mockFetchProduct.mockResolvedValue(found({ ...PEAS, brands: 'm'.repeat(501) }))
+    mockFetchProduct.mockResolvedValue(found({ product_name: 'Cosa', categories: 'm'.repeat(501) }))
     const { scan } = setup()
     fireEvent.change(field.notes(), { target: { value: 'n'.repeat(501) } })
     await scan('1')
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
 
     expect(field.notes()).toHaveValue('n'.repeat(501))
-    expect(field.category()).toHaveValue('cat-frozen')
+    expect(field.name()).toHaveValue('Cosa')
     expect(details()).toHaveAttribute('aria-expanded', 'false')
   })
 

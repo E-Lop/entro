@@ -17,7 +17,7 @@ e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 ### Fixed
 - **Chiudere il form dopo una scansione chiede conferma** ([#327](https://github.com/E-Lop/entro/issues/327)). I campi riempiti non contavano come modifiche, e il form si chiudeva senza avvisare.
 - **Se le note superano i 500 caratteri, si apre la sezione che le contiene** ([#327](https://github.com/E-Lop/entro/issues/327)). Succede appena una scansione le scrive, e di nuovo al salvataggio se l'hai richiusa. Se è troppo lungo anche il nome, resta aperta la sezione del nome. Prima il salvataggio si fermava senza dire perché.
-- **L'unità non resta senza numero** ([#327](https://github.com/E-Lop/entro/issues/327)). Se cancelli la quantità di una scansione e il prodotto dopo non ne ha una, si svuota anche l'unità.
+- **L'unità di una scansione non resta sola alla scansione dopo** ([#327](https://github.com/E-Lop/entro/issues/327)). Se cancelli la quantità di una scansione e il prodotto dopo non ne ha una, si svuota anche l'unità.
 
 ## [1.24.10] - 2026-12-23
 
