@@ -89,6 +89,13 @@ export function productFill({
   if (isStillWritten('quantity', current, previous)) {
     next.quantity = null
     next.quantity_unit = null
+  } else if (
+    // Il numero l'ha tolto l'utente: l'unità che lo accompagnava non resta sola.
+    current.quantity === null &&
+    previous.quantity_unit &&
+    current.quantity_unit === previous.quantity_unit
+  ) {
+    next.quantity_unit = null
   }
   if (isStillWritten('category_id', current, previous)) {
     next.category_id = ''

@@ -130,6 +130,19 @@ describe('la seconda ricerca', () => {
     expect(written).toEqual({})
   })
 
+  it('se l’utente ha svuotato il numero, l’unità della prima non resta da sola', () => {
+    const current = { ...afterMilk, quantity: null }
+    expect(run({ current, previous: MILK, product: null }).changes.quantity_unit).toBeNull()
+    expect(run({ current, previous: MILK, product: { name: 'Uova' } }).changes.quantity_unit).toBeNull()
+    expect(run({ current, previous: MILK, product: NOODLES }).changes).toMatchObject({
+      quantity: 500,
+      quantity_unit: 'g',
+    })
+    // Un'altra unità l'ha scelta l'utente.
+    const chosen = { ...current, quantity_unit: 'kg' as const }
+    expect(run({ current: chosen, previous: MILK, product: null }).changes).not.toHaveProperty('quantity_unit')
+  })
+
   it('senza prodotto il luogo toccato resta', () => {
     const { changes } = run({
       current: { ...afterMilk, storage_location: 'freezer' },

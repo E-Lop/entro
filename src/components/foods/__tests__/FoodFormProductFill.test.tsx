@@ -171,6 +171,18 @@ describe('FoodForm — cosa scrive una scansione', () => {
     expect(field.notes()).toHaveValue('')
   })
 
+  it('se il numero è stato cancellato, l’unità della prima scansione non resta da sola', async () => {
+    mockFetchProduct.mockResolvedValueOnce(found(PEAS)).mockResolvedValueOnce(found(BISCUITS))
+    const { user, scan } = setup()
+    await scan('1')
+    await user.clear(field.quantity())
+    expect(field.unit()).toHaveValue('g')
+    await scan('2')
+
+    expect(field.quantity()).toHaveValue(null)
+    expect(field.unit()).toHaveValue('')
+  })
+
   it.each(['not-found', 'failed'] as const)(
     'seconda scansione, %s: si svuotano i valori non cambiati, gli altri restano',
     async (reason) => {
