@@ -13,11 +13,11 @@ Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
 })
 
-// Radix's FocusScope schedules a `setTimeout(0)` when a dialog unmounts. If it fires
-// after Vitest has removed jsdom, it dispatches Node's `CustomEvent` on a jsdom
-// element, and the run fails with every test green (#323). "after" hooks run in
-// reverse order, so this one is the last. `setTimeout` is read here because a file
-// may leave fake timers on.
+// Quando un dialog si smonta, FocusScope di Radix programma un `setTimeout(0)`. Se
+// scatta dopo che Vitest ha tolto jsdom, manda il `CustomEvent` di Node a un elemento
+// di jsdom, e la corsa fallisce con tutti i test verdi (#323). I ganci "after" girano
+// in ordine inverso, quindi questo è l'ultimo. `setTimeout` si legge qui perché un
+// file può lasciare attivi i timer finti.
 const realSetTimeout = globalThis.setTimeout
 if (typeof window !== 'undefined') {
   afterAll(() => new Promise<void>((resolve) => realSetTimeout(resolve, 0)))
