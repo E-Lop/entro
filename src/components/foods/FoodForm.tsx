@@ -301,8 +301,10 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
     scannedBarcodeRef.current = barcode
     const filled = await productLookup.search(barcode)
     // Le note stanno in una sezione chiusa: se la ricerca ne scrive di troppo
-    // lunghe, l'errore si deve vedere subito e non al salvataggio.
-    if (filled.notes && !(await form.trigger('notes'))) setOpenSection('details')
+    // lunghe, l'errore si deve vedere subito e non al salvataggio. Se è troppo
+    // lungo anche il nome vince lui, come al salvataggio.
+    if (!filled.notes || (await form.trigger('notes'))) return
+    if (await form.trigger('name')) setOpenSection('details')
   }
 
   const handleSubmit = async (data: FoodFormData) => {

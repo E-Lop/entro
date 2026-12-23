@@ -270,13 +270,36 @@ describe('FoodForm — cosa scrive una scansione', () => {
   })
 
   it('note oltre il limite scritte dalla ricerca: la sezione si apre subito, con l’errore', async () => {
-    mockFetchProduct.mockResolvedValue(found({ ...PEAS, brands: 'm'.repeat(501) }))
+    mockFetchProduct.mockResolvedValue(found({ product_name: 'Cosa', categories: 'm'.repeat(501) }))
     const { scan } = setup()
     await scan('1')
 
     await waitFor(() => expect(details()).toHaveAttribute('aria-expanded', 'true'))
     expect(screen.getByText('Le note non possono superare 500 caratteri')).toBeInTheDocument()
-    expect(onSubmit).not.toHaveBeenCalled()
+    expect(field.name()).toHaveAttribute('aria-invalid', 'false')
+  })
+
+  it('nome e note oltre il limite: restano aperti i dati, con l’errore del nome', async () => {
+    mockFetchProduct.mockResolvedValue(found({ ...PEAS, brands: 'm'.repeat(501) }))
+    const { scan } = setup()
+    await scan('1')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+
+    expect(field.name()).toHaveAttribute('aria-invalid', 'true')
+    expect(field.notes()).toHaveAttribute('aria-invalid', 'true')
+    expect(details()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('note oltre il limite e nome troppo lungo scritto dall’utente: restano aperti i dati', async () => {
+    mockFetchProduct.mockResolvedValue(found({ product_name: 'Cosa', categories: 'm'.repeat(501) }))
+    const { scan } = setup()
+    fireEvent.change(field.name(), { target: { value: 'n'.repeat(101) } })
+    await scan('1')
+
+    await waitFor(() => expect(field.name()).toHaveAttribute('aria-invalid', 'true'))
+    expect(field.name()).toHaveValue('n'.repeat(101))
+    expect(field.notes()).toHaveAttribute('aria-invalid', 'true')
+    expect(details()).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('note valide scritte dalla ricerca: la sezione resta chiusa', async () => {
