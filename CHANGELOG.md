@@ -5,7 +5,7 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
-## [1.24.10] - 2026-12-22
+## [1.24.10] - 2026-12-23
 
 ### Fixed
 - **La scansione propone la quantità giusta** ([#321](https://github.com/E-Lop/entro/issues/321)). La quantità si ricavava dal testo della confezione, e sbagliava: «250 ml» diventava 250 l, «33 cl» 33 l, «1,5 l» 1 l, «6 x 330 ml» 6 l. Ora si legge dai campi `product_quantity` e `product_quantity_unit` di Open Food Facts, già in grammi o millilitri. Da 1000 in su si passa a kg o l, e per una confezione multipla vale il totale. Se il dato manca, la scansione non propone nessuna quantità. Le righe già salvate non cambiano.
@@ -14,7 +14,7 @@ e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 ### Changed
 - **La ricerca usa l'API v3 di Open Food Facts** al posto della v2, che la documentazione dichiara deprecata ([#321](https://github.com/E-Lop/entro/issues/321)).
 
-## [1.24.9] - 2026-12-22
+## [1.24.9] - 2026-12-23
 
 ### Fixed
 - **La CI non esce più rossa con tutti i test passati per un timer di Radix** ([#323](https://github.com/E-Lop/entro/issues/323)). Quando un dialog si smonta, `FocusScope` lascia in sospeso un `setTimeout(0)`. Se Vitest toglieva jsdom prima che scattasse, il timer lanciava «parameter 1 is not of type 'Event'», e la corsa falliva: è successo il 22 dic nella PR #322, con 1108 test passati su 1108. Ora `src/test/setup.ts` aspetta un giro di timer alla fine di ogni file di test con jsdom.
