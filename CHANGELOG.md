@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.24.11] - 2026-12-23
+
+### Security
+- **`postcss-selector-parser` portato da 6.1.5 a 6.1.6 per [GHSA-67xj-gfww-g738](https://github.com/advisories/GHSA-67xj-gfww-g738)** ([#326](https://github.com/E-Lop/entro/issues/326)). L'advisory è di gravità media: un selettore CSS costruito apposta può occupare la CPU per secondi. Qui il rischio è quasi nullo, perché il pacchetto lo usa solo Tailwind sul nostro CSS, durante il build. `npm update postcss-selector-parser` cambia solo il lock, e ne esce anche `cssesc`, che la 6.1.6 sostituisce con una copia interna.
+
+  L'app non cambia: il build prima e dopo l'aggiornamento produce gli stessi 62 file, byte per byte.
+
 ## [1.24.10] - 2026-12-23
 
 ### Fixed
@@ -1497,7 +1504,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.10...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.11...HEAD
+[1.24.11]: https://github.com/E-Lop/entro/compare/v1.24.10...v1.24.11
 [1.24.10]: https://github.com/E-Lop/entro/compare/v1.24.9...v1.24.10
 [1.24.9]: https://github.com/E-Lop/entro/compare/v1.24.8...v1.24.9
 [1.24.8]: https://github.com/E-Lop/entro/compare/v1.24.7...v1.24.8
