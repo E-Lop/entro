@@ -11,12 +11,13 @@ import {
   type FoodFormData,
 } from '@/lib/validations/food.schemas'
 import { useCategories } from '@/hooks/useFoods'
+import { INITIAL_STORAGE, defaultStorageOf, useProductFill } from '@/hooks/useProductFill'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Textarea } from '../ui/textarea'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '../ui/form'
 import { ImageUpload } from './ImageUpload'
-import { fetchProductByBarcode, mapProductToFormData } from '@/lib/openfoodfacts'
+import { ProductAttribution } from './ProductAttribution'
 import { storageLocationForCategory } from '@/lib/foodDefaults'
 import type { Food } from '@/lib/foods'
 import { ScanLine, Loader2, AlertTriangle, ChevronDown, ChevronUp, ClipboardList, ImagePlus } from 'lucide-react'
@@ -114,8 +115,6 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
 
   // Barcode scanner state
   const [scannerOpen, setScannerOpen] = useState(false)
-  const [isLoadingProduct, setIsLoadingProduct] = useState(false)
-  const [productError, setProductError] = useState<string | null>(null)
 
   // Conflict detection state
   const [hasRemoteUpdate, setHasRemoteUpdate] = useState(false)
@@ -160,7 +159,7 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
       name: '',
       category_id: '',
       expiry_date: '', // User must set expiry date manually
-      storage_location: 'fridge',
+      storage_location: INITIAL_STORAGE,
       quantity: null,
       quantity_unit: null,
       notes: null,
@@ -277,20 +276,14 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
     }
   }, [mode, initialData?.id])
 
-  // Handle barcode scan success
   /**
    * La categoria pre-compila il **luogo**, e non la data: vedi `foodDefaults.ts`
-   * per il perché. La usano il selettore della categoria e la scansione, che
-   * fino alla #146 portava una sua posizione e scavalcava questa regola.
+   * per il perché. La usa il selettore della categoria; la scansione segue la
+   * stessa regola dentro `productFill`.
    */
   const applyCategoryStorage = (categoryId: string) => {
-    const category = categories.find((c) => c.id === categoryId)
-    // `default_storage` arriva come `string` dai tipi generati: si restringe a
-    // runtime, come già fa il `reset` in modifica. Qui però `safeParse` e non
-    // `parse`: una categoria corrotta in tabella non deve far esplodere il form
-    // mentre l'utente lo compila — al massimo resta senza suggerimento.
-    const parsed = category ? storageLocationEnum.safeParse(category.default_storage) : undefined
-    const next = storageLocationForCategory(parsed?.success ? { default_storage: parsed.data } : undefined, {
+    const suggested = defaultStorageOf(categories, categoryId)
+    const next = storageLocationForCategory(suggested ? { default_storage: suggested } : undefined, {
       current: form.getValues('storage_location'),
       touched: storageTouchedRef.current,
       isCreate: mode === 'create',
@@ -298,60 +291,15 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
     if (next) form.setValue('storage_location', next)
   }
 
-  const handleBarcodeScanned = async (barcode: string) => {
+  const productLookup = useProductFill({ form, categories, storageTouchedRef })
+
+  const handleBarcodeScanned = (barcode: string) => {
     // Si registra **prima** della chiamata a Open Food Facts, e di proposito:
     // un prodotto sconosciuto al catalogo ha comunque un codice, e quel codice
     // è il dato che l'utente ha raccolto. Registrarlo solo in caso di successo
     // farebbe perdere proprio i casi in cui serve di più.
     scannedBarcodeRef.current = barcode
-    setIsLoadingProduct(true)
-    setProductError(null)
-
-    try {
-      // Fetch product from Open Food Facts
-      const { data: product, error } = await fetchProductByBarcode(barcode)
-
-      if (error || !product) {
-        setProductError(error?.message || 'Prodotto non trovato')
-        setIsLoadingProduct(false) // MUST set false before return
-        return
-      }
-
-      // Map product data to form format
-      const mappedData = mapProductToFormData(product, categories)
-
-      // Pre-fill form with product data
-      form.setValue('name', mappedData.name)
-
-      if (mappedData.category_id) {
-        form.setValue('category_id', mappedData.category_id)
-        applyCategoryStorage(mappedData.category_id)
-      }
-
-      // DO NOT auto-fill expiry date - user should set it manually
-      // Shelf-life suggestions vary too much by product condition
-
-      if (mappedData.quantity !== undefined) {
-        form.setValue('quantity', mappedData.quantity)
-      }
-
-      if (mappedData.quantity_unit) {
-        form.setValue('quantity_unit', mappedData.quantity_unit)
-      }
-
-      if (mappedData.notes) {
-        form.setValue('notes', mappedData.notes)
-      }
-
-      // Note: We don't auto-set image_url from OFF as it would require downloading
-      // User can still upload their own image
-
-      setIsLoadingProduct(false)
-    } catch (err) {
-      logError('Error loading product:', err)
-      setProductError('Errore durante il caricamento dei dati del prodotto')
-      setIsLoadingProduct(false)
-    }
+    void productLookup.search(barcode)
   }
 
   const handleSubmit = async (data: FoodFormData) => {
@@ -422,6 +370,10 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
           // Auto-open main section if it contains fields with validation errors
           if (MAIN_SECTION_FIELDS.some(f => f in errors)) {
             setOpenSection('main')
+          } else if ('notes' in errors) {
+            // Le note di una scansione possono superare il limite: con la
+            // sezione chiusa il salvataggio si fermerebbe senza dire perché.
+            setOpenSection('details')
           }
         })} className="space-y-blocks">
           {/* Conflict Warning Banner */}
@@ -468,10 +420,10 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
                   type="button"
                   variant="outline"
                   onClick={() => setScannerOpen(true)}
-                  disabled={isSubmitting || isLoadingProduct}
+                  disabled={isSubmitting || productLookup.isSearching}
                   className="h-11 w-full bg-primary/10 dark:bg-primary/15"
                 >
-                  {isLoadingProduct ? (
+                  {productLookup.isSearching ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                       Caricamento dati prodotto...
@@ -483,11 +435,21 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
                     </>
                   )}
                 </Button>
-                {productError && (
+                {productLookup.error && (
                   <p className="text-sm text-destructive mt-2" role="alert">
-                    {productError}
+                    {productLookup.error}
                   </p>
                 )}
+                {/* Sempre montata: una regione che compare insieme al suo testo
+                    non si annuncia in modo affidabile. */}
+                <div role="status">
+                  {productLookup.nothingToFill && (
+                    <p className="text-sm text-muted-foreground mt-2">
+                      Prodotto trovato. Nessun campo da compilare.
+                    </p>
+                  )}
+                  <ProductAttribution control={form.control} written={productLookup.written} />
+                </div>
               </div>
             )}
 
@@ -502,7 +464,7 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
                     <Input
                       placeholder="es. Latte intero"
                       className="h-11"
-                      disabled={isSubmitting || isLoadingProduct}
+                      disabled={isSubmitting}
                       {...field}
                     />
                   </FormControl>

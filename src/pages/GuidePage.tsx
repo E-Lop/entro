@@ -60,7 +60,7 @@ export function GuidePage() {
               Se la posizione l'hai già scelta tu, la categoria non la cambia. Vale per gli alimenti nuovi: in modifica la posizione resta quella salvata.
             </p>
             <p className="text-sm text-muted-foreground mt-2">
-              Se chiudi il modulo dopo averci scritto qualcosa, l'app chiede <strong className="text-foreground">"Scartare le modifiche?"</strong>.
+              Se chiudi il modulo dopo averci scritto qualcosa, o dopo una scansione che l'ha compilato, l'app chiede <strong className="text-foreground">"Scartare le modifiche?"</strong>.
               <strong className="text-foreground"> "Annulla"</strong> ti riporta al modulo com'era, <strong className="text-foreground">"Scarta"</strong> lo chiude e perde quello che hai scritto.
             </p>
           </div>
@@ -73,7 +73,7 @@ export function GuidePage() {
               <li>Apri il modulo con il pulsante tondo <strong className="text-foreground">+</strong> (su computer <strong className="text-foreground">"+ Alimento"</strong>)</li>
               <li>Premi <strong className="text-foreground">"Scansiona Barcode"</strong></li>
               <li>Inquadra il codice a barre con la fotocamera</li>
-              <li>L'app compila nome, categoria e posizione, la quantità se è scritta sulla confezione, e nelle note la marca</li>
+              <li>L'app compila i campi ancora vuoti: nome, categoria e posizione, la quantità se è scritta sulla confezione, e nelle note la marca</li>
               <li>Aggiungi la data di scadenza, che il codice a barre non contiene, e salva</li>
             </ol>
           </div>
@@ -368,9 +368,11 @@ export function GuidePage() {
             <ol className="list-decimal list-inside space-y-inner text-sm text-muted-foreground">
               <li>La scansione legge il codice a barre del prodotto</li>
               <li>Cerca le informazioni su Open Food Facts (database pubblico)</li>
-              <li>Compila il nome e la categoria. La posizione segue la categoria, come nell'inserimento manuale, a meno che tu non l'abbia già scelta</li>
+              <li>Compila solo i campi vuoti: quello che hai scritto tu resta, anche se l'hai scritto durante la ricerca</li>
+              <li>Scrive il nome e la categoria. La posizione segue la categoria, come nell'inserimento manuale, a meno che tu non l'abbia già scelta</li>
               <li>Se la confezione dichiara un peso o un volume (es. 500 g), compila anche la quantità</li>
               <li>Nelle note scrive la marca e le categorie di Open Food Facts; puoi cancellarle o cambiarle prima di salvare</li>
+              <li>Se scansioni un altro prodotto, i dati del primo che non hai cambiato vengono sostituiti</li>
             </ol>
           </div>
           <div>

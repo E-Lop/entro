@@ -5,6 +5,19 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.0] - 2026-12-23
+
+### Added
+- **«Dati da Open Food Facts. Controllali prima di salvare.»** ([#327](https://github.com/E-Lop/entro/issues/327)). La riga compare sotto il pulsante della scansione finché nel form resta un dato di Open Food Facts, e il nome apre il loro sito. Lo chiede la licenza ODbL dei dati.
+
+### Changed
+- **La scansione riempie solo i campi vuoti** ([#327](https://github.com/E-Lop/entro/issues/327)). Prima riscriveva nome, quantità e note anche se li avevi già compilati. Ora ciò che hai scritto resta, anche se l'hai scritto durante la ricerca: il campo del nome non si blocca più. Se non c'è niente da riempire si legge «Prodotto trovato. Nessun campo da compilare.».
+- **Una seconda scansione sostituisce solo i dati della prima** ([#327](https://github.com/E-Lop/entro/issues/327)). I valori che non hai cambiato si svuotano appena parte la nuova ricerca, e restano vuoti se il prodotto non si trova. Prima la quantità del primo prodotto poteva finire nella riga del secondo.
+
+### Fixed
+- **Chiudere il form dopo una scansione chiede conferma** ([#327](https://github.com/E-Lop/entro/issues/327)). I campi riempiti non contavano come modifiche, e il form si chiudeva senza avvisare.
+- **Se le note superano i 500 caratteri, il salvataggio apre la sezione che le contiene** ([#327](https://github.com/E-Lop/entro/issues/327)). Prima si fermava senza dire perché.
+
 ## [1.24.10] - 2026-12-23
 
 ### Fixed
@@ -1497,7 +1510,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.24.10...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.0...HEAD
+[1.25.0]: https://github.com/E-Lop/entro/compare/v1.24.11...v1.25.0
 [1.24.10]: https://github.com/E-Lop/entro/compare/v1.24.9...v1.24.10
 [1.24.9]: https://github.com/E-Lop/entro/compare/v1.24.8...v1.24.9
 [1.24.8]: https://github.com/E-Lop/entro/compare/v1.24.7...v1.24.8
