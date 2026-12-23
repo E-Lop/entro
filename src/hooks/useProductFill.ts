@@ -83,7 +83,8 @@ export function useProductFill({
     return result.written
   }
 
-  const search = async (barcode: string) => {
+  /** Restituisce ciò che ha scritto nel form: niente, se il prodotto manca. */
+  const search = async (barcode: string): Promise<Partial<FillValues>> => {
     setIsSearching(true)
     setError(null)
     setNothingToFill(false)
@@ -96,14 +97,16 @@ export function useProductFill({
       const { data: product, error: lookupError } = await fetchProductByBarcode(barcode)
       if (!product) {
         setError(lookupError?.message || 'Prodotto non trovato')
-        return
+        return {}
       }
 
       const filled = fill(mapProductToFormData(product, categories), previous)
       setNothingToFill(Object.keys(filled).length === 0)
+      return filled
     } catch (err) {
       logError('Error loading product:', err)
       setError('Errore durante il caricamento dei dati del prodotto')
+      return {}
     } finally {
       setIsSearching(false)
     }

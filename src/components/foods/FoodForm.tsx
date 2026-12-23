@@ -293,13 +293,16 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
 
   const productLookup = useProductFill({ form, categories, storageTouchedRef })
 
-  const handleBarcodeScanned = (barcode: string) => {
+  const handleBarcodeScanned = async (barcode: string) => {
     // Si registra **prima** della chiamata a Open Food Facts, e di proposito:
     // un prodotto sconosciuto al catalogo ha comunque un codice, e quel codice
     // è il dato che l'utente ha raccolto. Registrarlo solo in caso di successo
     // farebbe perdere proprio i casi in cui serve di più.
     scannedBarcodeRef.current = barcode
-    void productLookup.search(barcode)
+    const filled = await productLookup.search(barcode)
+    // Le note stanno in una sezione chiusa: se la ricerca ne scrive di troppo
+    // lunghe, l'errore si deve vedere subito e non al salvataggio.
+    if (filled.notes && !(await form.trigger('notes'))) setOpenSection('details')
   }
 
   const handleSubmit = async (data: FoodFormData) => {
@@ -371,7 +374,7 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
           if (MAIN_SECTION_FIELDS.some(f => f in errors)) {
             setOpenSection('main')
           } else if ('notes' in errors) {
-            // Le note di una scansione possono superare il limite: con la
+            // L'utente può averla richiusa con l'errore ancora dentro: con la
             // sezione chiusa il salvataggio si fermerebbe senza dire perché.
             setOpenSection('details')
           }

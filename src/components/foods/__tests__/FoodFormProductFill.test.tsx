@@ -82,6 +82,7 @@ const field = {
   unit: () => screen.getByLabelText('Unità'),
   notes: () => screen.getByLabelText('Note'),
 }
+const details = () => screen.getByRole('button', { name: /Dettagli aggiuntivi/ })
 const attribution = () => screen.queryByRole('link', { name: 'Open Food Facts' })
 
 describe('FoodForm — cosa scrive una scansione', () => {
@@ -268,6 +269,38 @@ describe('FoodForm — cosa scrive una scansione', () => {
     await waitFor(() => expect(field.name()).toHaveAttribute('aria-invalid', 'true'))
   })
 
+  it('note oltre il limite scritte dalla ricerca: la sezione si apre subito, con l’errore', async () => {
+    mockFetchProduct.mockResolvedValue(found({ ...PEAS, brands: 'm'.repeat(501) }))
+    const { scan } = setup()
+    await scan('1')
+
+    await waitFor(() => expect(details()).toHaveAttribute('aria-expanded', 'true'))
+    expect(screen.getByText('Le note non possono superare 500 caratteri')).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('note valide scritte dalla ricerca: la sezione resta chiusa', async () => {
+    mockFetchProduct.mockResolvedValue(found(PEAS))
+    const { scan } = setup()
+    await scan('1')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+
+    expect(field.notes()).not.toHaveValue('')
+    expect(details()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('note già troppo lunghe che la ricerca non scrive: la sezione resta chiusa', async () => {
+    mockFetchProduct.mockResolvedValue(found({ ...PEAS, brands: 'm'.repeat(501) }))
+    const { scan } = setup()
+    fireEvent.change(field.notes(), { target: { value: 'n'.repeat(501) } })
+    await scan('1')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+
+    expect(field.notes()).toHaveValue('n'.repeat(501))
+    expect(field.category()).toHaveValue('cat-frozen')
+    expect(details()).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('note oltre il limite: il salvataggio si ferma e apre la sezione che le contiene', async () => {
     mockFetchProduct.mockResolvedValue(found({ ...PEAS, brands: 'm'.repeat(500), product_name: 'm'.repeat(50) }))
     const { user, scan, save } = setup()
@@ -275,10 +308,13 @@ describe('FoodForm — cosa scrive una scansione', () => {
     await user.clear(field.name())
     await user.type(field.name(), 'Piselli')
     fireEvent.change(field.date(), { target: { value: '2027-01-04' } })
+    // La scansione l'ha già aperta: si richiude, o il salvataggio non proverebbe niente.
+    await user.click(screen.getByRole('button', { name: /Dati alimento/ }))
+    expect(details()).toHaveAttribute('aria-expanded', 'false')
     await save()
 
     expect(onSubmit).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: /Dettagli aggiuntivi/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(details()).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('Le note non possono superare 500 caratteri')).toBeInTheDocument()
   })
 
