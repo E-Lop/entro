@@ -384,7 +384,7 @@ describe('FoodForm — cosa scrive una scansione', () => {
     expect(attribution()).toBeNull()
     await scan('1')
 
-    expect(screen.getByRole('status')).toHaveTextContent('Dati da Open Food Facts. Controllali prima di salvare.')
+    expect(attribution()!.closest('[role=status]')).toHaveTextContent('Dati da Open Food Facts. Controllali prima di salvare.')
     expect(attribution()).toHaveAttribute('href', 'https://world.openfoodfacts.org')
     await user.type(field.name(), ' surgelati')
     expect(attribution()).toBeNull()
@@ -393,28 +393,46 @@ describe('FoodForm — cosa scrive una scansione', () => {
   it('l’attribuzione è visibile con tutte e due le sezioni, in una regione montata da prima', async () => {
     mockFetchProduct.mockResolvedValue(found(PEAS))
     const { user, scan } = setup()
-    const region = screen.getByRole('status')
-    expect(region).toBeEmptyDOMElement()
+    const regions = screen.getAllByRole('status')
     await scan('1')
 
+    expect(regions).toContain(attribution()!.closest('[role=status]'))
+    expect(screen.getByTestId('section-main')).not.toContainElement(attribution())
     for (const section of [/Dettagli aggiuntivi/, /Dati alimento/]) {
       await user.click(screen.getByRole('button', { name: section }))
-      expect(region).toContainElement(attribution())
-      expect(region.closest('[inert]')).toBeNull()
+      expect(attribution()!.closest('[inert]')).toBeNull()
     }
   })
 
-  it('«Nessun campo da compilare» si legge anche con «Dettagli aggiuntivi» aperta', async () => {
-    const answer = pendingLookup()
+  it('«Nessun campo da compilare» sta in «Dati alimento», in una regione montata da prima', async () => {
+    mockFetchProduct.mockResolvedValue(found({ product_name: 'Cosa' }))
     const { user, scan } = setup()
+    const regions = screen.getAllByRole('status')
     await user.type(field.name(), 'Mio')
     await scan('1')
-    await user.click(details())
-    await answer(found({ product_name: 'Cosa' }))
 
     const message = screen.getByText('Prodotto trovato. Nessun campo da compilare.')
-    expect(screen.getByRole('status')).toContainElement(message)
-    expect(message.closest('[inert]')).toBeNull()
+    expect(regions).toContain(message.closest('[role=status]'))
+    expect(screen.getByTestId('section-main')).toContainElement(message)
+  })
+
+  it.each([
+    ['campi riempiti', found(PEAS), '', 'Dati da Open Food Facts. Controllali prima di salvare.'],
+    ['niente da riempire', found({ product_name: 'Cosa' }), 'Mio', 'Prodotto trovato. Nessun campo da compilare.'],
+    ['prodotto assente', missing('not-found'), '', 'esito not-found'],
+    ['ricerca fallita', missing('failed'), '', 'esito failed'],
+  ])('ogni esito si annuncia una volta sola: %s', async (_, result, name, announced) => {
+    mockFetchProduct.mockResolvedValue(result)
+    const { scan } = setup()
+    const spoken = () =>
+      [...screen.getAllByRole('status'), ...screen.queryAllByRole('alert')]
+        .map((region) => region.textContent)
+        .filter(Boolean)
+    if (name) fireEvent.change(field.name(), { target: { value: name } })
+    expect(spoken()).toEqual([])
+    await scan('1')
+
+    expect(spoken()).toEqual([announced])
   })
 
   it('un errore imprevisto non lascia il form in attesa', async () => {

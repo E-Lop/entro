@@ -449,6 +449,15 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
                     {productLookup.error}
                   </p>
                 )}
+                {/* Sempre montata: una regione che compare insieme al suo testo
+                    non si annuncia in modo affidabile. */}
+                <div role="status">
+                  {productLookup.nothingToFill && (
+                    <p className="text-sm text-muted-foreground mt-2">
+                      Prodotto trovato. Nessun campo da compilare.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 
@@ -691,13 +700,10 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
           </CollapsibleSection>
 
           {/* Fuori dalle sezioni, che chiuse sono `inert`: la licenza chiede
-              l'attribuzione anche accanto alle note. Sempre montata: una regione
-              che compare insieme al suo testo non si annuncia in modo affidabile. */}
+              l'attribuzione anche accanto alle note. Sempre montata, come quella
+              sotto il pulsante della scansione. */}
           {mode === 'create' && (
             <div role="status" className="text-sm text-muted-foreground empty:!mt-0">
-              {productLookup.nothingToFill && (
-                <p>Prodotto trovato. Nessun campo da compilare.</p>
-              )}
               <ProductAttribution control={form.control} written={productLookup.written} />
             </div>
           )}
