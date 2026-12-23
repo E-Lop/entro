@@ -16,8 +16,15 @@ e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
 ### Fixed
 - **Chiudere il form dopo una scansione chiede conferma** ([#327](https://github.com/E-Lop/entro/issues/327)). I campi riempiti non contavano come modifiche, e il form si chiudeva senza avvisare.
-- **Se le note superano i 500 caratteri, si apre la sezione che le contiene** ([#327](https://github.com/E-Lop/entro/issues/327)). Succede appena una scansione le scrive, e di nuovo al salvataggio se l'hai richiusa. Se è troppo lungo anche il nome, resta aperta la sezione del nome. Prima il salvataggio si fermava senza dire perché.
+- **Se le note superano i 500 caratteri, si apre la sezione che le contiene** ([#327](https://github.com/E-Lop/entro/issues/327)). Succede appena una scansione le scrive, e di nuovo al salvataggio se l'hai richiusa. Se è troppo lungo il nome si apre invece «Dati alimento», e il nome ha la precedenza. Prima il salvataggio si fermava senza dire perché.
 - **L'unità di una scansione non resta sola alla scansione dopo** ([#327](https://github.com/E-Lop/entro/issues/327)). Se cancelli la quantità di una scansione e il prodotto dopo non ne ha una, si svuota anche l'unità.
+
+## [1.24.11] - 2026-12-23
+
+### Security
+- **`postcss-selector-parser` portato da 6.1.5 a 6.1.6 per [GHSA-67xj-gfww-g738](https://github.com/advisories/GHSA-67xj-gfww-g738)** ([#326](https://github.com/E-Lop/entro/issues/326)). L'advisory è di gravità media: un selettore CSS costruito apposta può occupare la CPU per secondi. Qui il rischio è quasi nullo, perché il pacchetto lo usa solo Tailwind sul nostro CSS, durante il build. `npm update postcss-selector-parser` cambia solo il lock, e ne esce anche `cssesc`, che la 6.1.6 sostituisce con una copia interna.
+
+  L'app non cambia: il build prima e dopo l'aggiornamento produce gli stessi 62 file, byte per byte.
 
 ## [1.24.10] - 2026-12-23
 
@@ -1513,6 +1520,7 @@ Lancio pubblico di Entro su LinkedIn.
 
 [Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.0...HEAD
 [1.25.0]: https://github.com/E-Lop/entro/compare/v1.24.11...v1.25.0
+[1.24.11]: https://github.com/E-Lop/entro/compare/v1.24.10...v1.24.11
 [1.24.10]: https://github.com/E-Lop/entro/compare/v1.24.9...v1.24.10
 [1.24.9]: https://github.com/E-Lop/entro/compare/v1.24.8...v1.24.9
 [1.24.8]: https://github.com/E-Lop/entro/compare/v1.24.7...v1.24.8
