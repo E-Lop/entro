@@ -10,7 +10,7 @@ import type {
   CategoryMapping,
 } from '@/types/openfoodfacts.types'
 
-const OFF_API_BASE = 'https://world.openfoodfacts.org/api/v2'
+const OFF_API_BASE = 'https://world.openfoodfacts.org/api/v3'
 
 /**
  * Dai tag di Open Food Facts alle categorie del database.
@@ -65,44 +65,73 @@ const CATEGORY_MAPPINGS: CategoryMapping[] = [
 ]
 
 /**
+ * Perché una ricerca non ha dato un prodotto. `not-found`: Open Food Facts ha
+ * risposto che non lo conosce, e riprovare non serve. `failed`: tutto il resto.
+ */
+export class ProductLookupError extends Error {
+  readonly reason: 'not-found' | 'failed'
+
+  constructor(reason: 'not-found' | 'failed', message: string) {
+    super(message)
+    this.name = 'ProductLookupError'
+    this.reason = reason
+  }
+}
+
+const lookupFailed = () =>
+  new ProductLookupError(
+    'failed',
+    'Ricerca del prodotto non riuscita. Controlla la connessione e riprova.'
+  )
+
+/**
  * Fetch product data from Open Food Facts by barcode
+ *
+ * `headers` serve al client nativo, che dichiara il contatto nello `User-Agent`.
+ * La PWA non lo passa: Chrome scarta quell'intestazione in silenzio (MDN,
+ * *Forbidden request header*, letta il 22 dic 2026).
  */
 export async function fetchProductByBarcode(
-  barcode: string
-): Promise<{ data: OpenFoodFactsProduct | null; error: Error | null }> {
+  barcode: string,
+  options: { signal?: AbortSignal; headers?: Record<string, string> } = {}
+): Promise<
+  { data: OpenFoodFactsProduct; error: null } | { data: null; error: ProductLookupError }
+> {
+  // Clean barcode (remove spaces, dashes)
+  const cleanBarcode = barcode.replace(/[\s-]/g, '')
+
+  if (cleanBarcode.length < 8) {
+    return { data: null, error: new ProductLookupError('failed', 'Barcode non valido') }
+  }
+
   try {
-    // Clean barcode (remove spaces, dashes)
-    const cleanBarcode = barcode.replace(/[\s-]/g, '')
+    const response = await fetch(`${OFF_API_BASE}/product/${cleanBarcode}`, options)
 
-    if (!cleanBarcode || cleanBarcode.length < 8) {
-      throw new Error('Barcode non valido')
+    // Un prodotto assente è un 404 con un corpo che lo dice. Un 404 senza quel
+    // corpo viene da altro, e non prova che il prodotto manchi.
+    if (!response.ok && response.status !== 404) {
+      return { data: null, error: lookupFailed() }
     }
 
-    const response = await fetch(`${OFF_API_BASE}/product/${cleanBarcode}`)
+    const body: OpenFoodFactsResponse = await response.json()
 
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
+    if (response.ok && body.product) {
+      return { data: body.product, error: null }
     }
 
-    const data: OpenFoodFactsResponse = await response.json()
-
-    // Check if product was found
-    if (data.status !== 1 || !data.product) {
-      return {
-        data: null,
-        error: new Error('Prodotto non trovato nel database Open Food Facts'),
-      }
-    }
-
-    return {
-      data: data.product,
-      error: null,
-    }
-  } catch (error) {
     return {
       data: null,
-      error: error instanceof Error ? error : new Error('Errore nella ricerca del prodotto'),
+      error:
+        response.status === 404 && body.result?.id === 'product_not_found'
+          ? new ProductLookupError(
+              'not-found',
+              'Prodotto non trovato nel database Open Food Facts'
+            )
+          : lookupFailed(),
     }
+  } catch {
+    // Rete assente, richiesta interrotta o corpo illeggibile.
+    return { data: null, error: lookupFailed() }
   }
 }
 
@@ -123,8 +152,7 @@ export function mapProductToFormData(
   // Find matching category ID from our database
   const matchedCategory = availableCategories.find(cat => cat.name === categoryMapping.categoryName)
 
-  // Parse quantity if available
-  const { quantity, quantityUnit } = parseQuantity(product.quantity)
+  const amount = readQuantity(product)
 
   // Build mapped data
   const mappedData: MappedProductData = {
@@ -137,10 +165,9 @@ export function mapProductToFormData(
     mappedData.category_id = matchedCategory.id
   }
 
-  // Add quantity if parsed
-  if (quantity) {
-    mappedData.quantity = quantity
-    mappedData.quantity_unit = quantityUnit
+  if (amount) {
+    mappedData.quantity = amount.quantity
+    mappedData.quantity_unit = amount.unit
   }
 
   // Add notes with brands and categories info
@@ -206,44 +233,33 @@ function formatProductName(name: string, brands?: string): string {
   return name
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Da 1000 in su si passa all'unità grande: un litro di latte è «1 l». */
+const LARGER_UNIT = { g: 'kg', ml: 'l' } as const
+
 /**
- * Parse quantity string to number and unit
+ * La quantità dai campi strutturati, mai dal testo della confezione.
  *
- * L'unità qui è **volutamente più stretta** di `QuantityUnit` e non va derivata
- * da lì: la regex qui sotto non riconosce `confezioni`, perché Open Food Facts
- * non le codifica in quel campo. Restituire un tipo che comprende un valore che
- * la funzione non può produrre sposterebbe il controllo su chi la chiama.
+ * Interpretare il testo dava 250 l per «250 ml» e 6 l per «6 x 330 ml» (entro#321).
+ * Open Food Facts dà già il totale in grammi o in millilitri. Se uno dei due
+ * campi manca o non si capisce, non si propone niente: un campo vuoto si nota,
+ * una quantità sbagliata no.
  */
-function parseQuantity(quantityString?: string): {
-  quantity: number | undefined
-  quantityUnit: 'pz' | 'kg' | 'g' | 'l' | 'ml' | undefined
-} {
-  if (!quantityString) {
-    return { quantity: undefined, quantityUnit: undefined }
-  }
+function readQuantity(
+  product: OpenFoodFactsProduct
+): { quantity: number; unit: 'g' | 'kg' | 'ml' | 'l' } | undefined {
+  const { product_quantity: raw, product_quantity_unit: unit } = product
+  if (unit !== 'g' && unit !== 'ml') return undefined
 
-  const cleaned = quantityString.toLowerCase().trim()
+  const amount = typeof raw === 'string' ? Number(raw) : raw
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return undefined
 
-  // Match patterns like "1.5l", "500g", "250 ml"
-  const match = cleaned.match(/^(\d+\.?\d*)\s*(kg|g|l|ml|pz)?/)
+  // Due decimali: la colonna è `numeric(10,2)`, e lo zero non è ammesso. Si
+  // arrotonda prima della soglia, o 999,996 g diventerebbe «1000 g».
+  const rounded = round2(amount)
+  if (rounded <= 0) return undefined
+  if (rounded < 1000) return { quantity: rounded, unit }
 
-  if (!match) {
-    return { quantity: undefined, quantityUnit: undefined }
-  }
-
-  const quantity = parseFloat(match[1])
-  let unit = match[2] as 'kg' | 'g' | 'l' | 'ml' | 'pz' | undefined
-
-  // Map common units
-  if (cleaned.includes('kg') || cleaned.includes('kilo')) {
-    unit = 'kg'
-  } else if (cleaned.includes('gram') || cleaned.includes('g')) {
-    unit = 'g'
-  } else if (cleaned.includes('lit') || cleaned.includes('l')) {
-    unit = 'l'
-  } else if (cleaned.includes('ml')) {
-    unit = 'ml'
-  }
-
-  return { quantity: isNaN(quantity) ? undefined : quantity, quantityUnit: unit }
+  return { quantity: round2(rounded / 1000), unit: LARGER_UNIT[unit] }
 }
