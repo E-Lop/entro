@@ -172,6 +172,12 @@ describe('fetchProductByBarcode', () => {
     )
   })
 
+  it.each([429, 503])('un %i porta con sé il codice HTTP', async (status) => {
+    respond(status, {})
+
+    expect((await fetchProductByBarcode('8076800195057')).error?.status).toBe(status)
+  })
+
   it('rete assente: la ricerca è fallita, senza il messaggio del browser', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
 
