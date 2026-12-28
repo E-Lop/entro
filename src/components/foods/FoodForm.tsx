@@ -308,7 +308,7 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
       return
     }
     if (!filled.notes || (await form.trigger('notes'))) return
-    if (await form.trigger('name')) setOpenSection('details')
+    setOpenSection((await form.trigger('name')) ? 'details' : 'main')
   }
 
   const handleSubmit = async (data: FoodFormData) => {

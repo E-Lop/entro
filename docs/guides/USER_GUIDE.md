@@ -89,7 +89,7 @@ Se salvi senza un campo obbligatorio, si riapre la sezione che lo contiene.
 1. Apri il modulo con il pulsante tondo **+** (su computer **"+ Alimento"**)
 2. Clicca **"Scansiona Barcode"**
 3. Inquadra il codice a barre con la fotocamera
-4. L'app compila i campi ancora vuoti: nome, categoria e posizione, la quantità se è scritta sulla confezione, e nelle note la marca
+4. L'app compila i campi ancora vuoti: nome, categoria, la quantità se è scritta sulla confezione, e nelle note la marca. La posizione, che parte da Frigo, segue la categoria compilata, a meno che tu non l'abbia già scelta
 5. Aggiungi la **data di scadenza**, che il codice a barre non contiene, e controlla il resto
 6. Clicca **"Aggiungi alimento"**
 
@@ -297,7 +297,7 @@ Le notifiche vengono inviate una volta al giorno, alle **10:00 d'estate e alle 9
 4. Scrive il nome e la categoria. La posizione segue la categoria, come nell'inserimento manuale, a meno che tu non l'abbia già scelta
 5. Se la confezione dichiara un peso o un volume (es. 500 g), compila anche la quantità
 6. Nelle note scrive la marca e le categorie di Open Food Facts; puoi cancellarle o cambiarle prima di salvare
-7. Se scansioni un altro prodotto, i dati del primo che non hai cambiato vengono sostituiti
+7. Se scansioni un altro prodotto, i dati del primo che non hai cambiato si svuotano subito, e arrivano quelli del secondo. Se il secondo non si trova o la ricerca non riesce, quei campi restano vuoti
 
 ### Limiti
 

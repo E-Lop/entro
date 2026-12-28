@@ -315,6 +315,22 @@ describe('FoodForm — cosa scrive una scansione', () => {
     expect(field.name()).toHaveAttribute('aria-invalid', 'true')
   })
 
+  it('note oltre il limite e nome troppo lungo dell’utente, con «Dettagli aggiuntivi» già aperta: si riaprono i dati', async () => {
+    const answer = pendingLookup()
+    const { user, scan } = setup()
+    fireEvent.change(field.name(), { target: { value: 'n'.repeat(101) } })
+    await scan('1')
+    await user.click(details())
+    expect(details()).toHaveAttribute('aria-expanded', 'true')
+    await answer(found({ product_name: 'Cosa', categories: 'm'.repeat(501) }))
+
+    await waitFor(() => expect(details()).toHaveAttribute('aria-expanded', 'false'))
+    expect(screen.getByRole('button', { name: /Dati alimento/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(field.name()).toHaveValue('n'.repeat(101))
+    expect(field.name()).toHaveAttribute('aria-invalid', 'true')
+    expect(field.notes()).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('nome valido con «Dettagli aggiuntivi» già aperta: resta aperta', async () => {
     const answer = pendingLookup()
     const { user, scan } = setup()

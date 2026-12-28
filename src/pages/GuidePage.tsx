@@ -73,7 +73,7 @@ export function GuidePage() {
               <li>Apri il modulo con il pulsante tondo <strong className="text-foreground">+</strong> (su computer <strong className="text-foreground">"+ Alimento"</strong>)</li>
               <li>Premi <strong className="text-foreground">"Scansiona Barcode"</strong></li>
               <li>Inquadra il codice a barre con la fotocamera</li>
-              <li>L'app compila i campi ancora vuoti: nome, categoria e posizione, la quantità se è scritta sulla confezione, e nelle note la marca</li>
+              <li>L'app compila i campi ancora vuoti: nome, categoria, la quantità se è scritta sulla confezione, e nelle note la marca. La posizione, che parte da Frigo, segue la categoria compilata, a meno che tu non l'abbia già scelta</li>
               <li>Aggiungi la data di scadenza, che il codice a barre non contiene, e salva</li>
             </ol>
           </div>
@@ -372,7 +372,7 @@ export function GuidePage() {
               <li>Scrive il nome e la categoria. La posizione segue la categoria, come nell'inserimento manuale, a meno che tu non l'abbia già scelta</li>
               <li>Se la confezione dichiara un peso o un volume (es. 500 g), compila anche la quantità</li>
               <li>Nelle note scrive la marca e le categorie di Open Food Facts; puoi cancellarle o cambiarle prima di salvare</li>
-              <li>Se scansioni un altro prodotto, i dati del primo che non hai cambiato vengono sostituiti</li>
+              <li>Se scansioni un altro prodotto, i dati del primo che non hai cambiato si svuotano subito, e arrivano quelli del secondo. Se il secondo non si trova o la ricerca non riesce, quei campi restano vuoti</li>
             </ol>
           </div>
           <div>
