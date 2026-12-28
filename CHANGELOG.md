@@ -5,7 +5,7 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
-## [1.25.0] - 2026-12-23
+## [1.25.0] - 2026-12-28
 
 ### Added
 - **«Dati da Open Food Facts. Controllali prima di salvare.»** ([#327](https://github.com/E-Lop/entro/issues/327)). La riga sta in fondo al form, sopra i pulsanti, finché nel form resta un dato di Open Food Facts, e il nome apre il loro sito. Lo chiede la licenza ODbL dei dati.
