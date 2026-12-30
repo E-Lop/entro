@@ -62,7 +62,6 @@ vi.mock('@/lib/pendingImages', () => ({
 import {
   getCategories,
   getFoods,
-  getFoodById,
   updateFood,
   softDeleteFood,
   updateFoodStatus,
@@ -84,7 +83,6 @@ beforeEach(() => {
 const cases: [string, () => Promise<{ error: Error | null }>][] = [
   ['getCategories', () => getCategories()],
   ['getFoods', () => getFoods()],
-  ['getFoodById', () => getFoodById('food-1')],
   ['updateFood', () => updateFood('food-1', { name: 'Latte' })],
   ['softDeleteFood', () => softDeleteFood('food-1', 'consumed')],
   ['updateFoodStatus', () => updateFoodStatus('food-1', 'consumed')],

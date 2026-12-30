@@ -82,6 +82,9 @@ test.describe('sicurezza join list_members', () => {
     const attackerEmail = createE2EEmail()
     const attacker = await createE2EUser(attackerEmail, password)
     try {
+      // Senza lista, o la RPC risponderebbe `false` perché ne ha già una e il
+      // filtro sull'email non sarebbe mai messo alla prova.
+      await removeUserList(attacker.id)
       await seedPendingInviteByEmail(inviter.id, otherEmail) // invito per otherEmail, non per l'attaccante
       const client = await signInAsUser(attackerEmail, password)
       const { data } = await client.rpc('accept_pending_invite_by_email')

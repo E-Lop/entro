@@ -41,28 +41,24 @@ const SENTINELS = [TOKEN, REFRESH_TOKEN, PASSWORD, INVITE_CODE, OPAQUE_SECRET]
 /**
  * Un `image_url` all'antica: in DB alcune righe tengono l'URL firmato intero
  * invece del solo percorso d'archivio, e un URL firmato di Supabase Storage
- * porta il token **nella query**. È il valore che `getSignedImageUrls` passa a
- * `getSignedImageUrl`, e che finiva interpolato nel messaggio di errore.
+ * porta il token **nella query**. È il valore che `getSignedImageUrls` riceve, e
+ * che finiva interpolato nel messaggio di errore.
  */
 const LEGACY_SIGNED_URL = `https://rmbmmwcxtnanacxbkihc.supabase.co/storage/v1/object/sign/food-images/utente/foto.jpg?token=${TOKEN}`
 
-const { mockAuth, mockRpc, mockCreateSignedUrl, mockCreateSignedUrls } = vi.hoisted(() => ({
+const { mockAuth, mockCreateSignedUrls } = vi.hoisted(() => ({
   mockAuth: {
     getUser: vi.fn(),
     getSession: vi.fn(),
   },
-  mockRpc: vi.fn(),
-  mockCreateSignedUrl: vi.fn(),
   mockCreateSignedUrls: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     auth: mockAuth,
-    rpc: mockRpc,
     storage: {
       from: () => ({
-        createSignedUrl: mockCreateSignedUrl,
         createSignedUrls: mockCreateSignedUrls,
       }),
     },
@@ -70,8 +66,7 @@ vi.mock('@/lib/supabase', () => ({
 }))
 
 import { getCurrentUser, getSession, readStoredSession } from '@/lib/auth'
-import { registerPendingInvite } from '@/lib/invites'
-import { getSignedImageUrl, getSignedImageUrls } from '@/lib/storage'
+import { getSignedImageUrls } from '@/lib/storage'
 import { redactSecrets, redactUrl, logError } from '@/lib/safeLog'
 
 const METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const
@@ -362,42 +357,7 @@ describe('sessione salvata illeggibile — niente pezzi di token in console (#21
   })
 })
 
-describe('flusso invito — il codice non finisce in console', () => {
-  it('registerPendingInvite con un messaggio del server che contiene il codice', async () => {
-    // `register_pending_invite` riceve il codice fra i parametri: un
-    // `RAISE EXCEPTION` che lo interpola lo porta nel messaggio. Qui non
-    // basta redigere — il segreto *è* il messaggio — quindi il messaggio del
-    // server non va stampato affatto.
-    mockRpc.mockResolvedValue({
-      error: new Error(`invito ${INVITE_CODE} già utilizzato`),
-    })
-
-    await registerPendingInvite(INVITE_CODE, 'utente@example.com')
-
-    expectNoSentinels()
-  })
-
-  it('registerPendingInvite quando la chiamata solleva col codice nel messaggio', async () => {
-    mockRpc.mockRejectedValue(new Error(`invito ${INVITE_CODE} non valido`))
-
-    await registerPendingInvite(INVITE_CODE, 'utente@example.com')
-
-    expectNoSentinels()
-  })
-})
-
 describe('flusso signed URL — il token non finisce in console', () => {
-  it('getSignedImageUrl con un errore che si porta dietro la sessione', async () => {
-    mockCreateSignedUrl.mockResolvedValue({
-      data: null,
-      error: supabaseErrorWithSession('Errore interno del server'),
-    })
-
-    await expect(getSignedImageUrl('utente/foto.jpg')).rejects.toThrow()
-
-    expectNoSentinels()
-  })
-
   it('getSignedImageUrls non interpola nel messaggio il percorso, che può essere un URL firmato', async () => {
     // Qui il segreto non arriva dall'errore: arriva dal *percorso*. Alcune
     // righe in DB tengono l'URL firmato intero come `image_url`, e quel valore

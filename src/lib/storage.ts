@@ -108,39 +108,6 @@ export async function deleteFoodImage(imagePath: string): Promise<void> {
 }
 
 /**
- * Get signed URL for private image
- * @param imagePath - Storage path (e.g. "user_id/filename.jpg")
- * @param expiresIn - Expiration time in seconds (default: 1 hour)
- * @returns Signed URL that expires after the specified time
- * @throws Error if image retrieval fails (except for missing images)
- */
-export async function getSignedImageUrl(imagePath: string, expiresIn: number = 3600): Promise<string> {
-  const { data, error } = await supabase.storage
-    .from(BUCKET_NAME)
-    .createSignedUrl(imagePath, expiresIn)
-
-  if (error) {
-    // Check if error is "Object not found" - this is expected for deleted images
-    const isNotFound = error.message?.toLowerCase().includes('object not found') ||
-                       error.message?.toLowerCase().includes('not found')
-
-    if (isNotFound) {
-      // Don't spam console with expected errors for missing images
-      // This happens when images are deleted from storage but DB still has references
-      throw new Error('IMAGE_NOT_FOUND')
-    }
-
-    // For other errors, log and throw
-    // Un percorso si logga intero: sapere *quale* immagine è fallita è tutto il
-    // motivo per cui lo si scrive, e non porta token (#230).
-    logError(`Error creating signed URL for ${imagePath}:`, error)
-    throw new Error('Errore durante il recupero dell\'immagine')
-  }
-
-  return data.signedUrl
-}
-
-/**
  * Le signed URL di più foto in **una** richiesta: `createSignedUrls` (#119).
  *
  * Fino alla 1.12.10 firmava un percorso alla volta, in parallelo. La mappa ha

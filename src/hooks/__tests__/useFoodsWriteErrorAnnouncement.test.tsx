@@ -13,7 +13,7 @@ const { toastError, announce } = vi.hoisted(() => ({ toastError: vi.fn(), announ
 
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn(), info: vi.fn() } }))
 vi.mock('@/lib/writeErrorAnnouncer', () => ({ announceWriteError: announce }))
-vi.mock('@/lib/foods', () => ({ getFoods: vi.fn(), getFoodById: vi.fn(), getCategories: vi.fn() }))
+vi.mock('@/lib/foods', () => ({ getFoods: vi.fn(), getCategories: vi.fn() }))
 vi.mock('@/lib/mutationDefaults', () => ({
   mutationKeys: {
     createFood: ['createFood'],

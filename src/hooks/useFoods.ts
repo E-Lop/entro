@@ -2,7 +2,6 @@ import { useQuery, useMutation, useQueryClient, onlineManager, type QueryClient 
 import { toast } from 'sonner'
 import {
   getFoods,
-  getFoodById,
   getCategories,
   type Food,
   type FoodInsert,
@@ -169,21 +168,6 @@ export function useFoods(filters?: FilterParams) {
       if (error) throw error
       return foods
     },
-  })
-}
-
-/**
- * Fetch a single food by ID
- */
-export function useFoodById(id: string | undefined) {
-  return useQuery({
-    queryKey: foodsKeys.detail(id || ''),
-    queryFn: async () => {
-      const { food, error } = await getFoodById(id!)
-      if (error) throw error
-      return food
-    },
-    enabled: !!id,
   })
 }
 

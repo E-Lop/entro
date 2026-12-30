@@ -22,7 +22,7 @@ import type { Food, FoodInsert } from '@/lib/foods'
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }))
 
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }))
-vi.mock('@/lib/foods', () => ({ getFoods: vi.fn(), getFoodById: vi.fn(), getCategories: vi.fn() }))
+vi.mock('@/lib/foods', () => ({ getFoods: vi.fn(), getCategories: vi.fn() }))
 vi.mock('@/lib/mutationDefaults', () => ({
   mutationKeys: {
     createFood: ['createFood'],
