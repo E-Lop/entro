@@ -202,10 +202,35 @@ describe('fetchProductByBarcode', () => {
     expect((await lookup).error?.reason).toBe('failed')
   })
 
-  it('un codice troppo corto non fa partire nessuna richiesta', async () => {
-    const fetchMock = respond(200, {})
+  it.each([
+    ['vuoto', ''],
+    ['7 cifre', '1234567'],
+    ['9 cifre', '123456789'],
+    ['11 cifre', '12345678901'],
+    ['14 cifre', '08076800195057'],
+    ['lettere', 'LOTTO-2026'],
+    ['un link', 'https://example.com/promo?id=1'],
+    ['un percorso che risale', '../../cgi/search.pl?x=1'],
+    ['cifre, un a capo e altro', '80177173\n/altro'],
+  ])('%s: codice non valido, e nessuna richiesta (entro#330)', async (_, code) => {
+    const fetchMock = respond(200, { status: 'success', product: { code } })
 
-    expect((await fetchProductByBarcode('1234567')).error?.message).toBe('Barcode non valido')
+    const { data, error } = await fetchProductByBarcode(code)
+
+    expect(data).toBeNull()
+    expect(error?.reason).toBe('failed')
+    expect(error?.message).toBe('Barcode non valido')
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['8 cifre con uno spazio', '8017 7173', '80177173'],
+    ['12 cifre', '049000042566', '049000042566'],
+    ['13 cifre con i trattini', '8-076800-195057', '8076800195057'],
+  ])('%s: si cerca (entro#330)', async (_, code, sent) => {
+    const fetchMock = respond(200, { status: 'success', product: { code: sent } })
+
+    expect((await fetchProductByBarcode(code)).data?.code).toBe(sent)
+    expect(fetchMock).toHaveBeenCalledWith(`https://world.openfoodfacts.org/api/v3/product/${sent}`, {})
   })
 })
