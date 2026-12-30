@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, lazy, Suspense, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef, lazy, Suspense, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { format } from 'date-fns'
@@ -177,7 +177,10 @@ export function FoodForm({ mode, initialData, onSubmit, onCancel, isSubmitting =
    */
   const { isDirty } = form.formState
 
-  useEffect(() => {
+  // `useLayoutEffect`, e non `useEffect`: i dati della scansione arrivano dalla
+  // rete, e in quel caso React di solito disegna la pagina prima di eseguire
+  // l'effetto. Fra i due istanti un Esc chiudeva il form senza conferma (#331).
+  useLayoutEffect(() => {
     onDirtyChange?.(isDirty)
   }, [isDirty, onDirtyChange])
 

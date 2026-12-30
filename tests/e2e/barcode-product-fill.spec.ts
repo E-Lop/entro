@@ -64,13 +64,18 @@ function fakeCamera() {
   }
 }
 
-async function scan(page: Page, code: string) {
+/** Scansiona, e torna quando Open Food Facts ha risposto. */
+async function scanUntilResponse(page: Page, code: string) {
   await page.evaluate((value) => {
     ;(window as unknown as { barcodeInView: string }).barcodeInView = value
   }, code)
   const lookup = page.waitForResponse((response) => response.url().endsWith(`/product/${code}`))
   await page.getByRole('button', { name: 'Scansiona Barcode' }).click()
   await lookup
+}
+
+async function scan(page: Page, code: string) {
+  await scanUntilResponse(page, code)
   await expect(page.getByRole('button', { name: 'Scansiona Barcode' })).toBeEnabled()
 }
 
@@ -168,5 +173,47 @@ test.describe('la scansione e i campi del form', () => {
     await page.keyboard.press('Escape')
 
     await expect(page.getByText('Scartare le modifiche?')).toBeVisible()
+  })
+
+  /**
+   * #331: i dati erano già a schermo, ma il form lo diceva alla guardia solo
+   * dopo il disegno della pagina, e un Esc in quell'intervallo lo chiudeva
+   * senza conferma. Un tasto di Playwright arriva quasi sempre più tardi: qui
+   * Esc parte dalla pagina, appena il pulsante torna attivo.
+   */
+  test('Esc appena arrivano i dati: il form chiede conferma e non li perde', async ({ page }) => {
+    const dialog = page.getByRole('dialog', { name: 'Aggiungi Nuovo Alimento' })
+    await page.evaluate(() => {
+      let searching = false
+      const observer = new MutationObserver(() => {
+        const button = [...document.querySelectorAll('button')].find((candidate) =>
+          /Scansiona Barcode|Caricamento dati prodotto/.test(candidate.textContent ?? '')
+        )
+        if (button?.disabled) searching = true
+        if (!searching || !button || button.disabled) return
+        observer.disconnect()
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        )
+      })
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true })
+    })
+    await scanUntilResponse(page, PEAS)
+
+    const confirm = page.getByRole('alertdialog', { name: 'Scartare le modifiche?' })
+    await expect(confirm).toBeVisible()
+    await confirm.getByRole('button', { name: 'Annulla' }).click()
+    await expect(dialog.getByLabel('Nome *')).toHaveValue('Orto Piselli')
+
+    await page.keyboard.press('Escape')
+    await confirm.getByRole('button', { name: 'Scarta' }).click()
+    await expect(dialog).toBeHidden()
+  })
+
+  test('un form non toccato si chiude senza conferma', async ({ page }) => {
+    await page.keyboard.press('Escape')
+
+    await expect(page.getByRole('dialog', { name: 'Aggiungi Nuovo Alimento' })).toBeHidden()
+    await expect(page.getByText('Scartare le modifiche?')).toBeHidden()
   })
 })
