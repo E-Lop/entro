@@ -5,6 +5,11 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.4] - 2026-12-30
+
+### Fixed
+- **Dopo una scansione, chiudere il form chiede sempre conferma** ([#331](https://github.com/E-Lop/entro/issues/331)). Per un istante, appena i dati del prodotto comparivano nei campi, Esc chiudeva il form senza chiedere niente e i dati andavano persi.
+
 ## [1.25.3] - 2026-12-30
 
 ### Changed
@@ -1542,7 +1547,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.3...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.4...HEAD
+[1.25.4]: https://github.com/E-Lop/entro/compare/v1.25.3...v1.25.4
 [1.25.3]: https://github.com/E-Lop/entro/compare/v1.25.2...v1.25.3
 [1.25.2]: https://github.com/E-Lop/entro/compare/v1.25.1...v1.25.2
 [1.25.1]: https://github.com/E-Lop/entro/compare/v1.25.0...v1.25.1
