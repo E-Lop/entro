@@ -157,16 +157,21 @@ export async function makeUserListShared(userId: string, coMemberPassword: strin
  * più lo stato iniziale di un utente appena creato.
  */
 export async function removeUserList(userId: string): Promise<void> {
-  const { data: membership } = await adminClient
+  // Ogni errore si lancia: chi resta con la sua lista viene rifiutato dalle RPC
+  // di join, e un test che si aspetta un rifiuto passerebbe per quello.
+  const { data: membership, error: readError } = await adminClient
     .from('list_members')
     .select('list_id')
     .eq('user_id', userId)
     .maybeSingle()
+  if (readError) throw new Error(`Impossibile leggere la lista E2E: ${readError.message}`)
 
   if (!membership?.list_id) return
 
-  await adminClient.from('list_members').delete().eq('user_id', userId)
-  await adminClient.from('lists').delete().eq('id', membership.list_id)
+  const { error: memberError } = await adminClient.from('list_members').delete().eq('user_id', userId)
+  if (memberError) throw new Error(`Impossibile togliere il membro E2E: ${memberError.message}`)
+  const { error: listError } = await adminClient.from('lists').delete().eq('id', membership.list_id)
+  if (listError) throw new Error(`Impossibile togliere la lista E2E: ${listError.message}`)
 }
 
 /**
