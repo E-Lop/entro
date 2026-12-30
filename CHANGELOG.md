@@ -5,6 +5,14 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.1] - 2026-12-30
+
+### Changed
+- **Il test che nega un invito per email destinato a un'altra persona ora sa fallire.** L'utente di prova aveva già una lista, e la funzione lo rifiutava per quello: con il filtro sull'email tolto dalla funzione, nel database locale, il test restava verde. Ora l'utente parte senza lista, e senza il filtro il test è rosso. La funzione non aveva difetti e non cambia.
+
+### Removed
+- **Cinque funzioni che l'app non chiamava più**, con i loro test: `registerPendingInvite` (dalla [#165](https://github.com/E-Lop/entro/issues/165) la sostituisce il trigger alla registrazione), `getSignedImageUrl` (dalla [#119](https://github.com/E-Lop/entro/issues/119) c'è la versione al plurale), `isIntegerUnit`, `useFoodById` e `getFoodById`.
+
 ## [1.25.0] - 2026-12-28
 
 ### Added
@@ -1518,7 +1526,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.0...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.1...HEAD
+[1.25.1]: https://github.com/E-Lop/entro/compare/v1.25.0...v1.25.1
 [1.25.0]: https://github.com/E-Lop/entro/compare/v1.24.11...v1.25.0
 [1.24.11]: https://github.com/E-Lop/entro/compare/v1.24.10...v1.24.11
 [1.24.10]: https://github.com/E-Lop/entro/compare/v1.24.9...v1.24.10

@@ -165,47 +165,6 @@ export async function validateInvite(
 }
 
 /**
- * Registers user email with an invite during signup (before email confirmation)
- * Saves the user's email to the invite so it can be accepted after login
- */
-export async function registerPendingInvite(
-  shortCode: string,
-  userEmail: string
-): Promise<{ success: boolean; error: Error | null }> {
-  try {
-    // Normalize email to lowercase for consistent matching
-    const normalizedEmail = userEmail.toLowerCase().trim()
-
-    // Runs during signup as the anon role: go through a SECURITY DEFINER RPC so
-    // anon needs no direct grant/RLS access to the invites table (issue #67).
-    const { error } = await supabase.rpc('register_pending_invite', {
-      p_short_code: shortCode.toUpperCase(),
-      p_email: normalizedEmail,
-    })
-
-    if (error) {
-      // Il messaggio del server non viene stampato: `register_pending_invite`
-      // riceve il codice invito fra i parametri, quindi un `RAISE EXCEPTION`
-      // che lo interpola lo farebbe finire in console. Qui il segreto è il
-      // messaggio stesso, e redigerlo non basterebbe.
-      console.error('[registerPendingInvite] Error registering pending invite')
-      throw error
-    }
-
-    return {
-      success: true,
-      error: null,
-    }
-  } catch (error) {
-    console.error('[registerPendingInvite] Failed')
-    return {
-      success: false,
-      error: error instanceof Error ? error : new Error('Non è stato possibile registrare l\'invito. Riprova.'),
-    }
-  }
-}
-
-/**
  * Accepts a pending invite by the authenticated user's email
  * Used when user confirms email after signup with invite
  * Runs server-side via SECURITY DEFINER RPC (issue #70/#71) so the client

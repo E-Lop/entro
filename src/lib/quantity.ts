@@ -20,8 +20,6 @@ const STEP_BY_UNIT: Record<QuantityUnit, number> = {
   ml: 10,
 }
 
-const INTEGER_UNITS: ReadonlySet<QuantityUnit> = new Set<QuantityUnit>(['pz', 'confezioni'])
-
 /**
  * L'editor rapido non cambia mai l'unità; quando un alimento non ne ha una la
  * trattiamo come pezzi, così lo stepper si comporta in modo prevedibile.
@@ -33,10 +31,6 @@ const round2 = (n: number): number => Math.round(n * 100) / 100
 
 export function stepForUnit(unit: QuantityUnit | null | undefined): number {
   return STEP_BY_UNIT[unit ?? DEFAULT_QUANTITY_UNIT]
-}
-
-export function isIntegerUnit(unit: QuantityUnit | null | undefined): boolean {
-  return INTEGER_UNITS.has(unit ?? DEFAULT_QUANTITY_UNIT)
 }
 
 /** Valore minimo consentito dallo stepper: uno step (il DB richiede `> 0`). */

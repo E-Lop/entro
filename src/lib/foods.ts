@@ -158,34 +158,6 @@ export async function getFoods(filters?: FilterParams): Promise<FoodsResponse> {
 }
 
 /**
- * Fetch a single food item by ID
- */
-export async function getFoodById(id: string): Promise<FoodResponse> {
-  try {
-    const { data, error } = await supabase
-      .from('foods')
-      .select('*')
-      .eq('id', id)
-      .is('deleted_at', null)
-      .single()
-
-    if (error) {
-      throw userFacingError('Non è stato possibile caricare l\'alimento. Riprova.', error)
-    }
-
-    return {
-      food: data,
-      error: null,
-    }
-  } catch (error) {
-    return {
-      food: null,
-      error: error instanceof Error ? error : new Error('Errore nel caricamento dell\'alimento'),
-    }
-  }
-}
-
-/**
  * Create a new food item.
  * Accepts an optional pre-generated `id` for offline/optimistic inserts.
  */

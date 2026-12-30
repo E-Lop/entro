@@ -38,7 +38,6 @@ vi.mock('@/lib/supabase', () => ({
 import {
   acceptInviteByEmail,
   acceptInviteWithConfirmation,
-  registerPendingInvite,
   leaveSharedList,
 } from '../invites'
 
@@ -116,39 +115,6 @@ describe('acceptInviteWithConfirmation', () => {
     const result = await acceptInviteWithConfirmation('abc123', true)
     expect(mockRpc).toHaveBeenCalledWith('join_list_via_invite', { p_short_code: 'ABC123', p_force: true })
     expect(result).toMatchObject({ success: true, listId: 'list-9', requiresConfirmation: false })
-  })
-})
-
-// ─── registerPendingInvite ─────────────────────────────────────────
-
-describe('registerPendingInvite', () => {
-  it('calls the register_pending_invite RPC with normalized email (trim + lowercase)', async () => {
-    mockRpc.mockResolvedValue({ data: true, error: null })
-
-    await registerPendingInvite('ABCDEF', ' User@EXAMPLE.test ')
-
-    expect(mockRpc).toHaveBeenCalledWith('register_pending_invite', {
-      p_short_code: 'ABCDEF',
-      p_email: 'user@example.test',
-    })
-  })
-
-  it('returns success when the RPC succeeds', async () => {
-    mockRpc.mockResolvedValue({ data: true, error: null })
-
-    const result = await registerPendingInvite('ABCDEF', 'test@example.com')
-
-    expect(result.success).toBe(true)
-    expect(result.error).toBeNull()
-  })
-
-  it('returns error when the RPC fails', async () => {
-    mockRpc.mockResolvedValue({ data: null, error: { message: 'permission denied', code: '42501' } })
-
-    const result = await registerPendingInvite('ABCDEF', 'test@example.com')
-
-    expect(result.success).toBe(false)
-    expect(result.error).toBeTruthy()
   })
 })
 

@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   stepForUnit,
-  isIntegerUnit,
   minForUnit,
   clampQuantity,
   incrementQuantity,
@@ -12,7 +11,7 @@ import {
 } from '../quantity'
 import type { QuantityUnit } from '@/types/food.types'
 
-describe('quantity — step e tipo per unità', () => {
+describe('quantity — step per unità', () => {
   it('usa step 1 per le unità intere (pz, confezioni)', () => {
     expect(stepForUnit('pz')).toBe(1)
     expect(stepForUnit('confezioni')).toBe(1)
@@ -25,19 +24,9 @@ describe('quantity — step e tipo per unità', () => {
     expect(stepForUnit('ml')).toBe(10)
   })
 
-  it('senza unità applica il default pz (step 1, intero)', () => {
+  it('senza unità applica il default pz (step 1)', () => {
     expect(stepForUnit(null)).toBe(1)
-    expect(isIntegerUnit(null)).toBe(true)
     expect(DEFAULT_QUANTITY_UNIT).toBe('pz')
-  })
-
-  it('classifica intere solo pz e confezioni', () => {
-    expect(isIntegerUnit('pz')).toBe(true)
-    expect(isIntegerUnit('confezioni')).toBe(true)
-    expect(isIntegerUnit('kg')).toBe(false)
-    expect(isIntegerUnit('g')).toBe(false)
-    expect(isIntegerUnit('l')).toBe(false)
-    expect(isIntegerUnit('ml')).toBe(false)
   })
 
   it('il minimo coincide con lo step', () => {
