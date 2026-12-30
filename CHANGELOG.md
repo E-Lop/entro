@@ -5,6 +5,14 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.2] - 2026-12-30
+
+### Changed
+- **In CI gli E2E partono prima: il job passa da 429 a 350-359 secondi.** Lo stack Supabase si avvia mentre `npm ci` installa, senza il `db reset` che ripeteva le migrazioni appena applicate e senza cinque servizi che nessun test usa. Le librerie di sistema del browser si scaricano solo se ne manca una.
+
+### Fixed
+- **Due merge vicini su `main` si verificano tutti e due.** La corsa del secondo annullava quella del primo, che restava senza verifica.
+
 ## [1.25.1] - 2026-12-30
 
 ### Changed
@@ -1526,7 +1534,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.1...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.2...HEAD
+[1.25.2]: https://github.com/E-Lop/entro/compare/v1.25.1...v1.25.2
 [1.25.1]: https://github.com/E-Lop/entro/compare/v1.25.0...v1.25.1
 [1.25.0]: https://github.com/E-Lop/entro/compare/v1.24.11...v1.25.0
 [1.24.11]: https://github.com/E-Lop/entro/compare/v1.24.10...v1.24.11
