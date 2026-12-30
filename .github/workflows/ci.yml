@@ -303,11 +303,11 @@ jobs:
       - name: Immagini scaricate
         run: docker images --format '{{.Repository}}:{{.Tag}}' | sort
 
-      - name: Reset local database
-        run: |
-          unset SUPABASE_INTERNAL_IMAGE_REGISTRY
-          supabase db reset
-
+      # Niente `supabase db reset` qui: su un volume nuovo `supabase start` ha già
+      # applicato le migrazioni, con la stessa `SetupLocalDatabase` che chiama il
+      # reset (CLI 2.108.0, `internal/db/start/start.go`). Anche la ricetta di
+      # Supabase per la CI non lo fa (guida «Automated testing using GitHub
+      # Actions»). Costava 29 s a corsa.
       # I permessi delle funzioni si vedono solo sul database: a leggere le
       # migrazioni l'EXECUTE a PUBLIC non compare, perché è un default (#160).
       # `supabase test db` scarica pg_prove: il 22 ott è caduto proprio lì, con
