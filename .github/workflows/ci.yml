@@ -294,10 +294,15 @@ jobs:
       # job si è fermato (#250). Senza, la CLI prova public.ecr.aws, poi ghcr.io,
       # poi Docker Hub. Si toglie nello script di ogni passo che lancia la CLI,
       # perché un `env:` di passo contro un valore di GITHUB_ENV non è verificato.
+      #
+      # `-x` lascia fuori i cinque servizi che nessun test usa: Studio e la sua
+      # API sullo schema, i log (Logflare e Vector) e il ridimensionamento delle
+      # immagini. Sono immagini in meno da scaricare. Restano Mailpit, a cui Auth
+      # spedisce, Realtime e le Edge Function, che gli E2E usano.
       - name: Start Supabase local stack
         run: |
           unset SUPABASE_INTERNAL_IMAGE_REGISTRY
-          supabase start
+          supabase start -x studio,postgres-meta,logflare,vector,imgproxy
 
       # Da quale registro sono arrivate le immagini: è la prova della catena (#250).
       - name: Immagini scaricate
@@ -308,6 +313,7 @@ jobs:
       # reset (CLI 2.108.0, `internal/db/start/start.go`). Anche la ricetta di
       # Supabase per la CI non lo fa (guida «Automated testing using GitHub
       # Actions»). Costava 29 s a corsa.
+
       # I permessi delle funzioni si vedono solo sul database: a leggere le
       # migrazioni l'EXECUTE a PUBLIC non compare, perché è un default (#160).
       # `supabase test db` scarica pg_prove: il 22 ott è caduto proprio lì, con
