@@ -5,6 +5,14 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.3] - 2026-12-30
+
+### Changed
+- **La scansione legge solo i codici dei prodotti: EAN-13, EAN-8 e UPC-A** ([#330](https://github.com/E-Lop/entro/issues/330)). Un QR o un'etichetta di magazzino inquadrati per sbaglio finivano nell'alimento come codice a barre. Ora lo scanner li ignora e continua a cercare. Non si leggono più nemmeno i codici a 14 cifre dei cartoni.
+
+### Fixed
+- **La ricerca su Open Food Facts parte solo con 8, 12 o 13 cifre**, tolti spazi e trattini ([#330](https://github.com/E-Lop/entro/issues/330)). Prima accettava qualunque testo da 8 caratteri in su e lo metteva nell'indirizzo com'era.
+
 ## [1.25.2] - 2026-12-30
 
 ### Changed
@@ -1534,7 +1542,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.2...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.3...HEAD
+[1.25.3]: https://github.com/E-Lop/entro/compare/v1.25.2...v1.25.3
 [1.25.2]: https://github.com/E-Lop/entro/compare/v1.25.1...v1.25.2
 [1.25.1]: https://github.com/E-Lop/entro/compare/v1.25.0...v1.25.1
 [1.25.0]: https://github.com/E-Lop/entro/compare/v1.24.11...v1.25.0
