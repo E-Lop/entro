@@ -25,8 +25,13 @@ on:
       - 'LICENSE'
       - '.github/ISSUE_TEMPLATE/**'
 
+# Un push nuovo su una PR annulla la corsa precedente. Su `main` ogni commit ha
+# un gruppo suo, così due merge vicini si verificano tutti e due: con il ramo
+# come gruppo non basterebbe `cancel-in-progress: false`, perché una corsa in
+# attesa viene comunque sostituita da quella dopo (docs.github.com, «Control the
+# concurrency of workflows and jobs»).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -257,22 +262,6 @@ jobs:
           node-version: 20
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
-
-      # I browser pesano ~177 MiB e non cambiano se non cambia Playwright:
-      # la chiave è la sua versione, letta dal pacchetto installato.
-      - name: Versione di Playwright
-        id: playwright-version
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Cache dei browser Playwright
-        id: playwright-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
-
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v2.1.1
         with:
@@ -299,10 +288,48 @@ jobs:
       # API sullo schema, i log (Logflare e Vector) e il ridimensionamento delle
       # immagini. Sono immagini in meno da scaricare. Restano Mailpit, a cui Auth
       # spedisce, Realtime e le Edge Function, che gli E2E usano.
-      - name: Start Supabase local stack
+      #
+      # Parte in background, mentre `npm ci` installa: i due non dipendono l'uno
+      # dall'altro. L'esito lo legge «Attesa dello stack Supabase», qui sotto.
+      - name: Start Supabase local stack (in background)
         run: |
           unset SUPABASE_INTERNAL_IMAGE_REGISTRY
-          supabase start -x studio,postgres-meta,logflare,vector,imgproxy
+          (
+            set +e
+            supabase start -x studio,postgres-meta,logflare,vector,imgproxy
+            echo "$?" > "$RUNNER_TEMP/supabase-start.status"
+          ) > "$RUNNER_TEMP/supabase-start.log" 2>&1 < /dev/null &
+          echo "$!" > "$RUNNER_TEMP/supabase-start.pid"
+
+      - name: Install dependencies
+        run: npm ci
+
+      # I browser pesano ~177 MiB e non cambiano se non cambia Playwright:
+      # la chiave è la sua versione, letta dal pacchetto installato.
+      - name: Versione di Playwright
+        id: playwright-version
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache dei browser Playwright
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
+
+      # Mostra il log dell'avvio e ne riporta l'esito: se `supabase start` fallisce,
+      # il job si ferma qui, col suo errore. `tail --pid` esce quando il processo
+      # finisce, anche se viene ucciso: allora il file con l'esito manca, e il
+      # passo è rosso lo stesso.
+      - name: Attesa dello stack Supabase
+        timeout-minutes: 6
+        run: |
+          tail --pid="$(cat "$RUNNER_TEMP/supabase-start.pid")" -n +1 -f "$RUNNER_TEMP/supabase-start.log"
+          if [ ! -s "$RUNNER_TEMP/supabase-start.status" ]; then
+            echo "::error::supabase start è finito senza lasciare un esito."
+            exit 1
+          fi
+          exit "$(cat "$RUNNER_TEMP/supabase-start.status")"
 
       # Da quale registro sono arrivate le immagini: è la prova della catena (#250).
       - name: Immagini scaricate
@@ -361,11 +388,20 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       # Con la cache i binari ci sono già, ma le librerie di sistema no: stanno
-      # fuori da `~/.cache/ms-playwright` e vanno installate lo stesso.
+      # fuori da `~/.cache/ms-playwright`. L'immagine del runner di solito le ha
+      # tutte: si passa da apt solo se `ldd` ne trova una mancante. Restano fuori
+      # i caratteri tipografici che `install-deps` aggiunge, e che `ldd` non vede:
+      # nessun test confronta immagini.
       - name: Dipendenze di sistema (cache presente)
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         timeout-minutes: 5
-        run: npx playwright install-deps chromium
+        run: |
+          browsers=$(find ~/.cache/ms-playwright -type f \( -name chrome -o -name chrome-headless-shell \))
+          test -n "$browsers"
+          echo "$browsers"
+          if echo "$browsers" | xargs -n 1 ldd | grep 'not found'; then
+            npx playwright install-deps chromium
+          fi
 
       # La suite di smoke nel browser (#191), sulle sentinelle che la suite API
       # ha appena creato: ripristino, poi la dashboard di A in Chromium. Prima
