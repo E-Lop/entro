@@ -1,7 +1,19 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { BrowserMultiFormatReader, BrowserCodeReader, IScannerControls } from '@zxing/browser'
-import { NotFoundException } from '@zxing/library'
+import { BarcodeFormat, DecodeHintType, NotFoundException } from '@zxing/library'
 import { logError, logWarn } from '@/lib/safeLog'
+
+/**
+ * Solo i codici dei prodotti in vendita. Senza questo elenco ZXing legge anche
+ * QR e Code 128, e il loro testo finiva nella riga come codice a barre (#330).
+ * Sono gli stessi formati della spec 04 di entro-mobile.
+ */
+const PRODUCT_CODES = new Map([
+  [
+    DecodeHintType.POSSIBLE_FORMATS,
+    [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E],
+  ],
+])
 
 export type ScannerState = 'idle' | 'scanning' | 'processing' | 'success' | 'error'
 
@@ -36,7 +48,7 @@ export function useBarcodeScanner({ onScanSuccess, onScanError }: UsBarcodeScann
 
       // Initialize reader with delay configuration to prevent callback spam
       if (!readerRef.current) {
-        readerRef.current = new BrowserMultiFormatReader(undefined, {
+        readerRef.current = new BrowserMultiFormatReader(PRODUCT_CODES, {
           delayBetweenScanSuccess: 2000, // 2 second delay after successful scan
           delayBetweenScanAttempts: 600, // 600ms delay between scan attempts
         })

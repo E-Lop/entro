@@ -104,7 +104,9 @@ export async function fetchProductByBarcode(
   // Clean barcode (remove spaces, dashes)
   const cleanBarcode = barcode.replace(/[\s-]/g, '')
 
-  if (cleanBarcode.length < 8) {
+  // EAN-8 e UPC-E hanno 8 cifre, UPC-A 12, EAN-13 13. Il testo entra
+  // nell'indirizzo: tutto il resto si ferma qui (entro#330).
+  if (!/^(\d{8}|\d{12}|\d{13})$/.test(cleanBarcode)) {
     return { data: null, error: new ProductLookupError('failed', 'Barcode non valido') }
   }
 
