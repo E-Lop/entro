@@ -78,7 +78,6 @@ vi.mock('@/lib/supabase', () => ({
 import {
   createInvite,
   validateInvite,
-  registerPendingInvite,
   acceptInviteByEmail,
   getUserList,
   getListMembers,
@@ -110,7 +109,6 @@ beforeEach(() => {
 const cases: [string, () => Promise<{ error: Error | null }>][] = [
   ['createInvite', () => createInvite('list-1')],
   ['validateInvite', () => validateInvite('ABC123')],
-  ['registerPendingInvite', () => registerPendingInvite('ABC123', 'a@example.test')],
   ['acceptInviteByEmail', () => acceptInviteByEmail()],
   ['getUserList', () => getUserList()],
   ['getListMembers', () => getListMembers('list-1')],

@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Food } from '@/lib/foods'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
-vi.mock('@/lib/foods', () => ({ getFoods: vi.fn(), getFoodById: vi.fn(), getCategories: vi.fn() }))
+vi.mock('@/lib/foods', () => ({ getFoods: vi.fn(), getCategories: vi.fn() }))
 vi.mock('@/lib/mutationDefaults', () => ({
   mutationKeys: {
     createFood: ['createFood'],
