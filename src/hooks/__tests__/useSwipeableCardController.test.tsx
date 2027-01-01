@@ -46,12 +46,41 @@ describe('useSwipeableCardController — una sola card aperta', () => {
 })
 
 describe('useSwipeableCardController — chiusura allo scroll', () => {
-  it('lo scroll verticale chiude la card aperta', async () => {
+  it.each([
+    ['un dito che si muove', () => fireEvent.touchMove(window)],
+    ['la rotella', () => fireEvent.wheel(window)],
+    ['un tasto', () => fireEvent.keyDown(window, { key: 'PageDown' })],
+  ])('lo scroll che segue %s chiude la card aperta', async (_, gesture) => {
     renderList()
     await userEvent.click(screen.getByText('open-A'))
+    gesture()
     expect(state('A')).toBe('open')
     fireEvent.scroll(window)
     expect(state('A')).toBe('closed')
+  })
+
+  it('uno scroll che non viene da un gesto la lascia aperta', async () => {
+    renderList()
+    await userEvent.click(screen.getByText('open-A'))
+    fireEvent.scroll(window)
+    expect(state('A')).toBe('open')
+  })
+
+  it('il gesto fatto prima di aprire la card non conta', async () => {
+    renderList()
+    fireEvent.touchMove(window)
+    await userEvent.click(screen.getByText('open-A'))
+    fireEvent.scroll(window)
+    expect(state('A')).toBe('open')
+  })
+
+  it('il gesto fatto con un’altra card aperta non conta', async () => {
+    renderList()
+    await userEvent.click(screen.getByText('open-A'))
+    fireEvent.touchMove(window)
+    await userEvent.click(screen.getByText('open-B'))
+    fireEvent.scroll(window)
+    expect(state('B')).toBe('open')
   })
 })
 

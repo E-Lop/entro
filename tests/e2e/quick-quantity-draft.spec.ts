@@ -1,13 +1,6 @@
-import { devices, expect, test, type Locator, type Page } from '@playwright/test'
-import {
-  adminClient,
-  createE2EEmail,
-  createE2EUser,
-  createListForUser,
-  deleteE2EUserByEmail,
-  E2E_PASSWORD,
-  seedFoods,
-} from './helpers/supabase'
+import { expect, test, type Page } from '@playwright/test'
+import { adminClient, createE2EEmail, deleteE2EUserByEmail } from './helpers/supabase'
+import { card, foodName, fullEdit, openDashboardWithFoods, PHONE, scrollWithFinger, swipe } from './helpers/foodCards'
 
 /**
  * L'editor rapido della quantità salva il numero che si sta scrivendo, comunque
@@ -18,44 +11,14 @@ import {
  * Ogni esito si rilegge dal database: la card mostra la cache ottimistica.
  */
 
-// Solo ciò che serve al tocco: `defaultBrowserType` in un `test.use` a livello
-// di file obbligherebbe a un worker nuovo.
-const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices['Pixel 7']
-test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch })
+test.use(PHONE)
 
-const TARGET = 'Food E2E 0'
-const OTHER = 'Food E2E 1'
+const TARGET = foodName(0)
+const OTHER = foodName(1)
 const START = 5
 
 let email: string
 let userId: string
-
-/**
- * Uno swipe orizzontale con gli eventi che `react-swipeable` ascolta. Sono
- * sintetici: Playwright ha il tocco singolo, non il trascinamento.
- */
-async function swipe(target: Locator, distance: number) {
-  await target.evaluate(async (element, distance) => {
-    const box = element.getBoundingClientRect()
-    const y = box.top + box.height / 2
-    const start = distance > 0 ? box.left + 20 : Math.min(box.right, innerWidth) - 10
-    const fire = (type: string, x: number) => {
-      const touch = { clientX: x, clientY: y, identifier: 1, target: element }
-      const event = new Event(type, { bubbles: true, cancelable: true })
-      Object.assign(event, { touches: type === 'touchend' ? [] : [touch], changedTouches: [touch] })
-      element.dispatchEvent(event)
-    }
-    fire('touchstart', start)
-    for (let step = 1; step <= 8; step++) {
-      fire('touchmove', start + (distance * step) / 8)
-      await new Promise((resolve) => setTimeout(resolve, 16))
-    }
-    fire('touchend', start + distance)
-  }, distance)
-}
-
-const card = (page: Page, name: string) => page.getByRole('heading', { name })
-const fullEdit = (page: Page) => page.getByRole('button', { name: 'Modifica completa' })
 
 async function typeDraft(page: Page, text: string) {
   await page.getByRole('button', { name: /Tocca per modificare/ }).tap()
@@ -80,29 +43,7 @@ const expectStoredQuantity = (quantity: number) =>
 
 test.beforeEach(async ({ page }) => {
   email = createE2EEmail()
-  const user = await createE2EUser(email, E2E_PASSWORD)
-  userId = user.id
-  await seedFoods(await createListForUser(userId), userId, 4)
-  const { data, error } = await adminClient
-    .from('foods')
-    .update({ quantity: START, quantity_unit: 'confezioni' })
-    .eq('user_id', userId)
-    .select('id')
-  expect(error ?? data?.length).toBe(4)
-  // Scadono tutti lo stesso giorno, e l'ordine in lista sarebbe casuale: la card
-  // del test deve stare in cima, o aprendola la pagina scorre e la richiude (#339).
-  for (const [name, expiry_date] of [[TARGET, '2020-01-01'], [OTHER, '2020-01-02']]) {
-    const { error } = await adminClient.from('foods').update({ expiry_date }).eq('user_id', userId).eq('name', name)
-    expect(error).toBeNull()
-  }
-
-  // Il suggerimento animato sposta la prima card mentre il test la tocca.
-  await page.addInitScript(() => localStorage.setItem('entro_hasSeenSwipeAnimation', 'true'))
-  await page.goto('/login')
-  await page.getByLabel('Email').fill(email)
-  await page.locator('input[name="password"]').fill(E2E_PASSWORD)
-  await page.getByRole('button', { name: 'Accedi' }).click()
-  await expect(card(page, TARGET)).toBeVisible()
+  userId = await openDashboardWithFoods(page, email, 4, START)
   await swipe(card(page, TARGET), 200)
   await expect(fullEdit(page)).toBeVisible()
 })
@@ -129,8 +70,6 @@ test.describe('chiudere la card mentre si scrive un numero lo salva', () => {
   })
 
   test('aprendo un’altra card', async ({ page }) => {
-    // Se la seconda card non si vede tutta, aprirla fa scorrere la pagina e la richiude (#339).
-    await page.setViewportSize({ width: viewport.width, height: 1400 })
     await typeDraft(page, '13')
     await swipe(card(page, OTHER), 200)
     await expectStoredQuantity(13)
@@ -139,7 +78,7 @@ test.describe('chiudere la card mentre si scrive un numero lo salva', () => {
 
   test('scorrendo la pagina', async ({ page }) => {
     await typeDraft(page, '14')
-    await page.evaluate(() => window.scrollBy(0, 200))
+    await scrollWithFinger(page, 120)
     await expect(fullEdit(page)).toHaveCount(0)
     await expectStoredQuantity(14)
   })
