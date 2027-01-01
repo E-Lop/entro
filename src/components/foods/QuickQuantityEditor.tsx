@@ -6,14 +6,15 @@ import { Button } from '../ui/button'
 import { QuantityStepper } from './QuantityStepper'
 import { useUpdateFood } from '@/hooks/useFoods'
 import { triggerHaptic } from '@/lib/haptics'
+import { parseQuantityDraft } from '@/lib/quantity'
 import type { Food } from '@/lib/foods'
 
 interface QuickQuantityEditorProps {
   food: Food
   /**
    * Apre la modale di modifica completa (comportamento swipe→destra precedente).
-   * Se una scrittura partita da qui non è ancora confermata, l'alimento arriva con
-   * quella quantità: un form aperto col valore vecchio lo riscriverebbe (#338).
+   * Se la cache non ha ancora l'ultima scrittura partita da qui, l'alimento arriva
+   * con quella quantità: un form aperto col valore vecchio lo riscriverebbe (#338).
    */
   onOpenFullEdit: (food: Food) => void
 }
@@ -36,26 +37,26 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
 
   const [value, setValue] = useState<number | null>(food.quantity)
   const pendingRef = useRef<number | null>(food.quantity)
-  // La quantità che si sta scrivendo, non ancora confermata: vince su `pendingRef`.
-  const draftRef = useRef<number | null>(null)
+  // Il testo che si sta scrivendo, non ancora confermato: vince su `pendingRef`.
+  const draftRef = useRef<string | null>(null)
+  const unitRef = useRef(unit)
   const lastPersistedRef = useRef<number | null>(food.quantity)
-  // L'ultima scrittura partita da qui, finché la cache può non averla; `null` se
-  // vale la cache, che riceve anche le quantità cambiate da altri dispositivi.
-  const sentRef = useRef<{ quantity: number; saved: boolean } | null>(null)
+  // L'ultima scrittura partita da qui. `savedAt` è l'`updated_at` della riga salvata,
+  // e manca finché il server non risponde.
+  const sentRef = useRef<{ quantity: number; savedAt?: string | null } | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const offlineNotifiedRef = useRef(false)
 
   const persist = (next: number | null) => {
     if (next == null || next === lastPersistedRef.current) return
     lastPersistedRef.current = next
-    const sent = { quantity: next, saved: false }
-    sentRef.current = sent
+    sentRef.current = { quantity: next }
     // Con più scritture di fila queste callback scattano solo per l'ultima.
     updateMutation.mutate(
       { id: food.id, data: { quantity: next } },
       {
-        onSuccess: () => {
-          sent.saved = true
+        onSuccess: (saved) => {
+          sentRef.current = { quantity: next, savedAt: (saved as Food).updated_at }
         },
         onError: () => {
           sentRef.current = null
@@ -76,16 +77,16 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
     timerRef.current = setTimeout(() => persist(next), PERSIST_DEBOUNCE_MS)
   }
 
-  // Prima dell'esito la cache può tornare indietro: la rilettura che segue una
-  // scrittura non ha ancora quella dopo. Il primo aggiornamento dopo l'esito vale.
+  // La chiusura legge l'unità di adesso, che può cambiare da un altro dispositivo.
   useEffect(() => {
-    if (sentRef.current?.saved) sentRef.current = null
-  }, [food])
+    unitRef.current = unit
+  }, [unit])
 
   /** Salva subito la modifica in sospeso, compreso il numero che si sta scrivendo. */
   const flush = () => {
     clearTimeout(timerRef.current)
-    persist(draftRef.current ?? pendingRef.current)
+    const typed = draftRef.current == null ? null : parseQuantityDraft(draftRef.current, unitRef.current)
+    persist(typed ?? pendingRef.current)
   }
 
   // Flush della modifica pendente alla chiusura della card (l'editor viene smontato).
@@ -99,7 +100,11 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   const openFullEdit = () => {
     flush()
     const sent = sentRef.current
-    onOpenFullEdit(sent ? { ...food, quantity: sent.quantity } : food)
+    // Fra la riga salvata da qui e quella in cache vale la più recente: una rilettura
+    // può riportare la cache indietro, un altro dispositivo può portarla avanti.
+    const isCacheBehind =
+      sent != null && (sent.savedAt == null || Date.parse(food.updated_at ?? '') < Date.parse(sent.savedAt))
+    onOpenFullEdit(isCacheBehind ? { ...food, quantity: sent.quantity } : food)
   }
 
   return (

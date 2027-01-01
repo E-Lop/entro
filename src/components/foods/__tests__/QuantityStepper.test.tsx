@@ -103,7 +103,7 @@ describe('QuantityStepper — testo in corso (#338)', () => {
 
   it('lo riporta a ogni tasto, senza confermarlo', async () => {
     const { onChange, onDraftChange } = await typing(2, '15')
-    expect(onDraftChange.mock.calls.map(([draft]) => draft)).toEqual([null, 1, 15])
+    expect(onDraftChange.mock.calls.map(([draft]) => draft)).toEqual(['', '1', '15'])
     expect(onChange).not.toHaveBeenCalled()
   })
 

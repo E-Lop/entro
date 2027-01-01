@@ -95,6 +95,17 @@ describe('QuickQuantityEditor — chiusura con il testo ancora in corso', () => 
     expect(written()).toEqual([{ id: 'food-1', data: { quantity: 2.5 } }])
   })
 
+  it('usa l\'unità di adesso, se cambia altrove mentre si scrive', async () => {
+    const onOpenFullEdit = vi.fn()
+    const { rerender, unmount } = render(
+      <QuickQuantityEditor food={makeFood({ quantity: 100, quantity_unit: 'g' })} onOpenFullEdit={onOpenFullEdit} />,
+    )
+    await typeDraft('1')
+    rerender(<QuickQuantityEditor food={makeFood({ quantity: 100, quantity_unit: 'kg' })} onOpenFullEdit={onOpenFullEdit} />)
+    unmount()
+    expect(written()).toEqual([{ id: 'food-1', data: { quantity: 1 } }])
+  })
+
   it.each([
     ['il testo è vuoto', 5, ''],
     ['il numero è quello di partenza', 5, '5'],

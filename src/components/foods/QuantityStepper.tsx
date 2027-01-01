@@ -20,12 +20,12 @@ interface QuantityStepperProps {
   unit: QuantityUnit | null
   onChange: (value: number) => void
   /**
-   * La quantità che si sta scrivendo e non è ancora confermata, a ogni tasto;
-   * `null` quando non c'è: testo vuoto o non numerico, confermato, o
-   * abbandonato con Esc. Serve a chi può smontare lo stepper a metà scrittura:
-   * in quel caso il `blur` non arriva fin qui (#338).
+   * Il testo che si sta scrivendo e non è ancora confermato, a ogni tasto;
+   * `null` quando è confermato, o abbandonato con Esc. Serve a chi può smontare
+   * lo stepper a metà scrittura: in quel caso il `blur` non arriva fin qui
+   * (#338). Si legge con `parseQuantityDraft`.
    */
-  onDraftChange?: (draft: number | null) => void
+  onDraftChange?: (draft: string | null) => void
   disabled?: boolean
   className?: string
 }
@@ -109,7 +109,7 @@ export function QuantityStepper({
           className="h-11 w-24 text-center text-xl font-semibold tabular-nums"
           onChange={(e) => {
             setDraft(e.target.value)
-            onDraftChange?.(parseQuantityDraft(e.target.value, unit))
+            onDraftChange?.(e.target.value)
           }}
           onKeyDown={(e) => {
             if (e.key === '-' || e.key === 'e' || e.key === 'E') e.preventDefault()

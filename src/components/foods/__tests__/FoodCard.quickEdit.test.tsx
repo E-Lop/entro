@@ -32,6 +32,11 @@ import { foodsKeys } from '@/hooks/useFoods'
 import { FoodCard } from '../FoodCard'
 
 const LIST = foodsKeys.list()
+
+/** L'ora del server, che avanza a ogni riga scritta: la mette un trigger in `updated_at`. */
+let clock = 0
+const stamp = () => `2027-01-01T10:00:${String(clock++).padStart(2, '0')}.123456+00:00`
+
 const food = {
   id: 'food-1',
   name: 'Latte',
@@ -42,6 +47,7 @@ const food = {
   storage_location: 'fridge',
   category_id: 'dairy',
   notes: null,
+  updated_at: stamp(),
 } as Partial<Food> as Food
 
 let queryClient: QueryClient
@@ -77,10 +83,11 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 360, height: 200 } as DOMRect)
   queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   queryClient.setMutationDefaults(['updateFood'], {
-    mutationFn: async (variables: unknown) => {
+    mutationFn: async (variables: { data: Partial<Food> }) => {
       writes.push(variables)
+      const saved = { ...food, ...variables.data, updated_at: stamp() }
       await respond()
-      return food
+      return saved
     },
   })
   queryClient.setQueryData(LIST, [food])
@@ -127,11 +134,16 @@ describe('«Modifica completa» dall\'editor rapido', () => {
   // Un altro membro della lista, o un altro dispositivo: la cache si aggiorna
   // dal Realtime mentre l'editor è aperto. Consegnare il valore visto
   // all'apertura lo riscriverebbe sopra quello nuovo.
-  const remoteChange = async (quantity: number) => {
+  const remoteChange = async (quantity: number, updated_at = stamp()) => {
     act(() => {
-      queryClient.setQueryData(LIST, [{ ...food, quantity }])
+      queryClient.setQueryData(LIST, [{ ...food, quantity, updated_at }])
     })
     await cardShows(quantity)
+  }
+  /** La quantità con cui si apre il form. */
+  const formQuantity = () => {
+    openFullEdit()
+    return onEdit.mock.calls.map(([updated]) => updated.quantity)
   }
 
   it('senza modifiche il form riceve la quantità cambiata altrove nel frattempo', async () => {
@@ -139,7 +151,7 @@ describe('«Modifica completa» dall\'editor rapido', () => {
     openFullEdit()
     await act(async () => {})
 
-    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8 }]])
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8, updated_at: expect.any(String) }]])
     expect(writes).toEqual([])
   })
 
@@ -151,7 +163,7 @@ describe('«Modifica completa» dall\'editor rapido', () => {
     openFullEdit()
     await act(async () => {})
 
-    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8 }]])
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8, updated_at: expect.any(String) }]])
     expect(writes).toHaveLength(1)
   })
 
@@ -162,7 +174,7 @@ describe('«Modifica completa» dall\'editor rapido', () => {
     openFullEdit()
     await act(async () => {})
 
-    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8 }]])
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8, updated_at: expect.any(String) }]])
     expect(writes).toEqual([])
   })
 
@@ -173,7 +185,7 @@ describe('«Modifica completa» dall\'editor rapido', () => {
     openFullEdit()
     await act(async () => {})
 
-    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8 }]])
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8, updated_at: expect.any(String) }]])
     expect(writes).toEqual([])
   })
 
@@ -188,7 +200,35 @@ describe('«Modifica completa» dall\'editor rapido', () => {
     await remoteChange(6)
     openFullEdit()
 
-    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 7 }]])
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 7, updated_at: expect.any(String) }]])
+  })
+
+  // La cache ha già la riga nuova quando arriva l'esito, e la rilettura che lo
+  // segue la trova uguale: nessun altro aggiornamento sbloccherebbe il form.
+  it.each([
+    ['dopo la scrittura partita da qui: vince quella', 'dopo', 8],
+    ['prima, e la scrittura partita da qui la copre: vince questa', 'prima', 6],
+  ])('una quantità cambiata altrove %s', async (_case, when, expected) => {
+    const earlier = stamp()
+    let finish = () => {}
+    respond = () => new Promise((resolve) => { finish = resolve })
+    increase()
+    await waitFor(() => expect(writes).toHaveLength(1), { timeout: 2000 })
+    await remoteChange(8, when === 'prima' ? earlier : stamp())
+    await act(async () => finish())
+
+    expect(formQuantity()).toEqual([expected])
+    expect(writes).toHaveLength(1)
+  })
+
+  it('dopo il salvataggio una rilettura partita prima non riporta la quantità vecchia', async () => {
+    increase()
+    await waitFor(() => expect(writes).toHaveLength(1), { timeout: 2000 })
+    await cardShows(6)
+    await remoteChange(5, food.updated_at!)
+
+    expect(formQuantity()).toEqual([6])
+    expect(writes).toHaveLength(1)
   })
 
   it('se il salvataggio fallisce il form riceve la quantità che è rimasta', async () => {
