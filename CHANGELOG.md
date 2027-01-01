@@ -5,6 +5,11 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.6] - 2027-01-01
+
+### Fixed
+- **Aprendo una card con lo swipe, l'editor della quantità resta aperto e si vede tutto, ovunque sia la card** ([#339](https://github.com/E-Lop/entro/issues/339)). Se non era tutta visibile si richiudeva da sola appena aperta: il browser faceva scorrere la pagina verso l'editor, e lo scroll chiude la card. Ora la pagina si sposta quanto basta a mostrarla tutta, e la card si chiude solo se scorri tu. Resta aperta anche mentre scrivi, se la tastiera lascia poco spazio. Grazie a [Yheo-Nr1](https://github.com/Yheo-Nr1), che ha aperto la correzione da cui parte questa ([#341](https://github.com/E-Lop/entro/pull/341)).
+
 ## [1.25.5] - 2027-01-01
 
 ### Fixed
@@ -1554,7 +1559,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.5...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.6...HEAD
+[1.25.6]: https://github.com/E-Lop/entro/compare/v1.25.5...v1.25.6
 [1.25.5]: https://github.com/E-Lop/entro/compare/v1.25.4...v1.25.5
 [1.25.4]: https://github.com/E-Lop/entro/compare/v1.25.3...v1.25.4
 [1.25.3]: https://github.com/E-Lop/entro/compare/v1.25.2...v1.25.3

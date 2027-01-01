@@ -37,7 +37,7 @@ const HINT_ANIMATION_KEY = 'entro_hasSeenSwipeAnimation'
  *   - con `renderQuickEditor`: la card si **aggancia aperta** lasciando uno spicchio a
  *     destra e rivela l'editor rapido di quantità sullo stesso asse orizzontale;
  *   - senza `renderQuickEditor`: apre la modifica completa (`onEdit`), come prima.
- * - Una sola card aperta per volta + chiusura allo scroll (via `useSwipeableCard`).
+ * - Una sola card aperta per volta + chiusura allo scroll dell'utente (via `useSwipeableCard`).
  * - `prefers-reduced-motion`: niente slide, transizione immediata.
  */
 export function SwipeableCard({
@@ -93,10 +93,16 @@ export function SwipeableCard({
     return () => clearTimeout(t)
   }, [isOpen, openOffset])
 
-  // All'apertura porta il focus nell'editor (torna alla card alla chiusura via tap/scroll).
+  // All'apertura porta il focus nell'editor (torna alla card alla chiusura via tap/scroll)
+  // e la card tutta nello schermo: se è già visibile, `nearest` non sposta niente (#339).
+  // Chrome e Firefox su Android ignorano `preventScroll` e scorrono già al focus: la card
+  // resta aperta lo stesso, perché il controller la chiude solo allo scroll dell'utente.
+  // BCD `api.HTMLElement.focus.options_preventScroll_parameter`, verificata il 1° gen 2027.
   useEffect(() => {
-    if (isOpen) editorRef.current?.focus()
-  }, [isOpen])
+    if (!isOpen) return
+    editorRef.current?.focus({ preventScroll: true })
+    cardRef.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' })
+  }, [isOpen, reduceMotion])
 
   // Hint animato: mini-swipe verso destra sulla prima card (una volta sola).
   useEffect(() => {
@@ -195,7 +201,9 @@ export function SwipeableCard({
   const editRevealOpacity = !isOpen && offset > 0 ? Math.min(1, offset / DELETE_TRAVEL) : 0
 
   return (
-    <div className="relative overflow-hidden" ref={cardRef}>
+    // I margini di scroll tengono la card fuori da ciò che è fisso sulla pagina:
+    // l'intestazione (`h-16`) e il pulsante «+» (`bottom-6` più `h-14`, nascosto da `sm`).
+    <div className="relative scroll-mb-20 scroll-mt-16 overflow-hidden sm:scroll-mb-0" ref={cardRef}>
       {/* Sfondo Elimina (destructive) — rivelato dallo swipe a sinistra */}
       <div
         className="absolute inset-0 bg-destructive flex items-center justify-end px-6 transition-opacity duration-200"

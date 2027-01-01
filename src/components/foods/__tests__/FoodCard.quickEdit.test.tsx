@@ -80,6 +80,7 @@ beforeEach(() => {
   writes = []
   respond = async () => {}
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
+  Element.prototype.scrollIntoView = () => {} // jsdom non ce l'ha
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 360, height: 200 } as DOMRect)
   queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   queryClient.setMutationDefaults(['updateFood'], {
