@@ -432,8 +432,8 @@ jobs:
           if [ -n "$traces" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
 
       # Quando un passo di questo job fallisce, o un test passa solo al secondo
-      # tentativo, i log dei container Supabase e il
-      # rapporto di Playwright finiscono in un artifact (#292). Il 1° dic, sulla
+      # tentativo, i log dei container Supabase e il rapporto di Playwright
+      # finiscono in un artifact (#292). Il 1° dic, sulla
       # PR #291, il gateway locale ha risposto «An invalid response was received
       # from the upstream server» alle chiamate allo Storage, e al secondo
       # tentativo è passato: il job non conservava niente, e la causa non si è
@@ -452,6 +452,10 @@ jobs:
       # GitHub né `sb_secret_`; `service_role` compare solo come nome di ruolo
       # nei log di auth, db, storage e realtime; il riferimento del progetto di
       # produzione solo nel commento di una migrazione, già pubblico qui.
+      # Ricontrollato il 2 gen 2027 sull'artifact di una corsa verde con un test
+      # instabile (53218981129, PR #351), tracce comprese: nessun token di GitHub,
+      # nessuna chiave `sb_`, nessun indirizzo del progetto di produzione. I soli
+      # JWT sono quelli dello stack locale.
       #
       # La raccolta non rende verde niente: quando un passo è fallito il job è
       # già rosso, e se la raccolta stessa fallisce il caricamento parte lo stesso.
