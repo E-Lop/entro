@@ -201,6 +201,31 @@ describe('«Modifica completa» dall\'editor rapido', () => {
     expect(writes).toEqual([])
   })
 
+  // Confermato o no, il numero di partenza conta allo stesso modo.
+  it.each(['confermato con Invio', 'non confermato'])('dopo «+» il numero di partenza scritto a mano, %s, non riscrive la quantità cambiata altrove', async (how) => {
+    increase()
+    await remoteChange(8)
+    fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+    const field = screen.getByRole('spinbutton', { name: 'Quantità' })
+    fireEvent.change(field, { target: { value: '5' } })
+    if (how === 'confermato con Invio') fireEvent.keyDown(field, { key: 'Enter' })
+    cleanup()
+    await act(async () => {})
+
+    expect(writes).toEqual([])
+  })
+
+  it('dopo «+» e «−» una quantità cambiata altrove è la partenza nuova: scrivere quella vecchia la salva', async () => {
+    increase()
+    decrease()
+    await remoteChange(8)
+    fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantità' }), { target: { value: '5' } })
+    cleanup()
+
+    await waitFor(() => expect(writes).toEqual([{ id: 'food-1', data: { quantity: 5 } }]))
+  })
+
   it('toccare il numero senza cambiarlo non lo riporta sopra quello cambiato altrove', async () => {
     fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
     fireEvent.blur(screen.getByRole('spinbutton', { name: 'Quantità' }))

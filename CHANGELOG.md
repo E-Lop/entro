@@ -1565,7 +1565,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.6...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.7...HEAD
+[1.25.7]: https://github.com/E-Lop/entro/compare/v1.25.6...v1.25.7
 [1.25.6]: https://github.com/E-Lop/entro/compare/v1.25.5...v1.25.6
 [1.25.5]: https://github.com/E-Lop/entro/compare/v1.25.4...v1.25.5
 [1.25.4]: https://github.com/E-Lop/entro/compare/v1.25.3...v1.25.4

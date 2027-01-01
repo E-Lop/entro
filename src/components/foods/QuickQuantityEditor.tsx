@@ -42,7 +42,7 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   // La quantità cambiata da qui; `null` finché vale quella dell'alimento.
   const [edited, setEdited] = useState<number | null>(null)
   // La quantità che c'era alla prima modifica: tornarci vuol dire non aver cambiato niente.
-  // Vale finché non parte una scrittura, poi è `null`.
+  // È `null` quando non c'è una modifica, e da quando parte una scrittura.
   const startRef = useRef<number | null>(null)
   // La modifica non ancora salvata, in attesa della pausa.
   const pendingRef = useRef<number | null>(null)
@@ -55,12 +55,18 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const offlineNotifiedRef = useRef(false)
 
+  const discardEdit = () => {
+    setEdited(null)
+    startRef.current = null
+    pendingRef.current = null
+  }
+
   const persist = (next: number | null) => {
     pendingRef.current = null
     const current = sentRef.current ?? foodRef.current
     if (next == null) return
-    if (next === current.quantity) {
-      if (sentRef.current == null) setEdited(null)
+    if (next === current.quantity || next === startRef.current) {
+      if (sentRef.current == null) discardEdit()
       return
     }
     sentRef.current = { quantity: next }
@@ -90,10 +96,9 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
     clearTimeout(timerRef.current)
     if (edited == null) startRef.current = food.quantity
     // Tornati al punto di partenza senza aver salvato niente: non è una modifica.
-    const isUnchanged = next === startRef.current
-    setEdited(isUnchanged ? null : next)
-    pendingRef.current = isUnchanged ? null : next
-    if (isUnchanged) return
+    if (next === startRef.current) return discardEdit()
+    setEdited(next)
+    pendingRef.current = next
     timerRef.current = setTimeout(() => persist(next), PERSIST_DEBOUNCE_MS)
   }
 
