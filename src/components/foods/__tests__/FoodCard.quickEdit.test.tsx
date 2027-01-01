@@ -189,6 +189,18 @@ describe('«Modifica completa» dall\'editor rapido', () => {
     expect(writes).toEqual([])
   })
 
+  // «+» e «−» sono veloci: l'altro dispositivo può arrivare dopo o in mezzo.
+  it.each(['dopo', 'in mezzo'])('«+» e «−» non riscrivono la quantità cambiata altrove %s', async (when) => {
+    increase()
+    if (when === 'in mezzo') await remoteChange(8)
+    decrease()
+    if (when === 'dopo') await remoteChange(8)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)))
+
+    expect(screen.getByRole('button', { name: 'Quantità: 8 confezioni. Tocca per modificare' })).toBeTruthy()
+    expect(writes).toEqual([])
+  })
+
   it('toccare il numero senza cambiarlo non lo riporta sopra quello cambiato altrove', async () => {
     fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
     fireEvent.blur(screen.getByRole('spinbutton', { name: 'Quantità' }))
@@ -270,6 +282,7 @@ describe('«Modifica completa» dall\'editor rapido', () => {
  */
 describe('dopo un salvataggio fallito dall\'editor rapido', () => {
   const editorShows = (text: string) => screen.findByRole('button', { name: `Quantità: ${text}. Tocca per modificare` })
+  const shown = () => screen.getByRole('button', { name: /Tocca per modificare/ }).getAttribute('aria-label')
   const field = () => screen.getByRole('spinbutton', { name: 'Quantità' })
   const openField = () => fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
   const typeDraft = (text: string) => {
@@ -386,8 +399,8 @@ describe('dopo un salvataggio fallito dall\'editor rapido', () => {
     await sent(6)
     increase()
     await first.fail()
-    await cardShows(5)
-    await editorShows('7 confezioni')
+    // Subito, e non con un'attesa: dopo la pausa il salvataggio riporterebbe il 7 comunque.
+    expect(shown()).toBe('Quantità: 7 confezioni. Tocca per modificare')
 
     respond = succeed
     await sent(6, 7)
@@ -406,6 +419,21 @@ describe('dopo un salvataggio fallito dall\'editor rapido', () => {
     respond = succeed
     await sent(6, 6)
     await editorShows('6 confezioni')
+  })
+
+  it('un «−» che torna alla quantità rimasta non scrive, e l\'editor segue gli altri dispositivi', async () => {
+    const first = holdNext()
+    increase()
+    await sent(6)
+    decrease()
+    await first.fail()
+    await waitForAutoSave()
+    act(() => {
+      queryClient.setQueryData(LIST, [{ ...food, quantity: 8 }])
+    })
+    await editorShows('8 confezioni')
+
+    expect(quantities()).toEqual([6])
   })
 
   it('se riesce la prima scrittura e fallisce la seconda, l\'editor torna alla prima', async () => {

@@ -41,6 +41,8 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
 
   // La quantità cambiata da qui; `null` finché vale quella dell'alimento.
   const [edited, setEdited] = useState<number | null>(null)
+  // La quantità che c'era alla prima modifica: tornarci vuol dire non aver cambiato niente.
+  const startRef = useRef<number | null>(null)
   // La modifica non ancora salvata, in attesa della pausa.
   const pendingRef = useRef<number | null>(null)
   // Il testo che si sta scrivendo, non ancora confermato: vince su `pendingRef`.
@@ -55,7 +57,11 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   const persist = (next: number | null) => {
     pendingRef.current = null
     const current = sentRef.current ?? foodRef.current
-    if (next == null || next === current.quantity) return
+    if (next == null) return
+    if (next === current.quantity) {
+      if (sentRef.current == null) setEdited(null)
+      return
+    }
     sentRef.current = { quantity: next }
     // Con più scritture di fila queste callback scattano solo per l'ultima.
     updateMutation.mutate(
@@ -80,8 +86,9 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   const handleChange = (next: number) => {
     triggerHaptic('nudge')
     clearTimeout(timerRef.current)
+    if (edited == null) startRef.current = food.quantity
     // Tornati al punto di partenza senza aver salvato niente: non è una modifica.
-    const isUnchanged = sentRef.current == null && next === food.quantity
+    const isUnchanged = sentRef.current == null && next === startRef.current
     setEdited(isUnchanged ? null : next)
     pendingRef.current = isUnchanged ? null : next
     if (isUnchanged) return
