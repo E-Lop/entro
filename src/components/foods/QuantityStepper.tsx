@@ -23,7 +23,7 @@ interface QuantityStepperProps {
    * La quantità che si sta scrivendo e non è ancora confermata, a ogni tasto;
    * `null` quando non c'è: testo vuoto o non numerico, confermato, o
    * abbandonato con Esc. Serve a chi può smontare lo stepper a metà scrittura:
-   * in quel caso il `blur` non arriva (#338).
+   * in quel caso il `blur` non arriva fin qui (#338).
    */
   onDraftChange?: (draft: number | null) => void
   disabled?: boolean

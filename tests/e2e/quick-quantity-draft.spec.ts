@@ -21,7 +21,8 @@ import {
 // Solo ciò che serve al tocco: `defaultBrowserType` in un `test.use` a livello
 // di file obbligherebbe a un worker nuovo.
 const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices['Pixel 7']
-test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch })
+// La lingua decide se un campo `number` accetta la virgola.
+test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale: 'it-IT' })
 
 const TARGET = 'Food E2E 0'
 const OTHER = 'Food E2E 1'
@@ -111,6 +112,14 @@ test.describe('chiudere la card mentre si scrive un numero lo salva', () => {
     await swipe(card(page, TARGET), -150)
     await expect(fullEdit(page)).toHaveCount(0)
     await expectStoredQuantity(11)
+  })
+
+  test('con la virgola come separatore', async ({ page }) => {
+    await typeDraft(page, '')
+    await page.keyboard.type('2,5')
+    await swipe(card(page, TARGET), -150)
+    await expect(fullEdit(page)).toHaveCount(0)
+    await expectStoredQuantity(2.5)
   })
 
   test('aprendo un’altra card', async ({ page }) => {

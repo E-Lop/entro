@@ -56,6 +56,9 @@ function CardFromCache() {
 
 const cachedQuantity = () => queryClient.getQueryData<Food[]>(LIST)![0].quantity
 
+/** React Query avvisa i componenti in un `setTimeout`: la card si aggiorna dopo la cache. */
+const cardShows = (quantity: number) => screen.findByText(`(${quantity} confezioni)`)
+
 function swipeOpen() {
   const title = screen.getByRole('heading', { name: /Latte/ })
   fireEvent.touchStart(title, { touches: [{ clientX: 20, clientY: 20 }] })
@@ -111,7 +114,39 @@ describe('«Modifica completa» dall\'editor rapido', () => {
     openFullEdit()
 
     expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 6 }]])
+    expect(cachedQuantity()).toBe(5)
     await waitFor(() => expect(writes).toEqual([{ id: 'food-1', data: { quantity: 6 } }]))
+  })
+
+  // Un altro membro della lista, o un altro dispositivo: la cache si aggiorna
+  // dal Realtime mentre l'editor è aperto. Consegnare il valore visto
+  // all'apertura lo riscriverebbe sopra quello nuovo.
+  const remoteChange = async (quantity: number) => {
+    act(() => {
+      queryClient.setQueryData(LIST, [{ ...food, quantity }])
+    })
+    await cardShows(quantity)
+  }
+
+  it('senza modifiche il form riceve la quantità cambiata altrove nel frattempo', async () => {
+    await remoteChange(8)
+    openFullEdit()
+    await act(async () => {})
+
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8 }]])
+    expect(writes).toEqual([])
+  })
+
+  it('dopo un «+» già salvato vince la quantità cambiata altrove più tardi', async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Aumenta quantità' }))
+    await waitFor(() => expect(writes).toEqual([{ id: 'food-1', data: { quantity: 6 } }]), { timeout: 2000 })
+    await cardShows(6)
+    await remoteChange(8)
+    openFullEdit()
+    await act(async () => {})
+
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8 }]])
+    expect(writes).toHaveLength(1)
   })
 
   it('senza modifiche il form riceve l\'alimento com\'è, e non si scrive niente', async () => {

@@ -12,8 +12,8 @@ interface QuickQuantityEditorProps {
   food: Food
   /**
    * Apre la modale di modifica completa (comportamento swipe→destra precedente).
-   * Riceve l'alimento con la quantità appena consegnata: la cache non ce l'ha
-   * ancora, e un form aperto col valore vecchio lo riscriverebbe (#338).
+   * Se c'è una modifica che la cache non ha ancora, l'alimento arriva con la
+   * quantità nuova: un form aperto col valore vecchio lo riscriverebbe (#338).
    */
   onOpenFullEdit: (food: Food) => void
 }
@@ -35,8 +35,9 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   const unit = food.quantity_unit
 
   const [value, setValue] = useState<number | null>(food.quantity)
-  const pendingRef = useRef<number | null>(food.quantity)
-  // Il numero a schermo nel campo, non ancora confermato: vince su `pendingRef`.
+  // La modifica fatta qui che la cache non ha ancora; `null` se non ce n'è.
+  const pendingRef = useRef<number | null>(null)
+  // La quantità che si sta scrivendo, non ancora confermata: vince su `pendingRef`.
   const draftRef = useRef<number | null>(null)
   const lastPersistedRef = useRef<number | null>(food.quantity)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -60,7 +61,13 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
     timerRef.current = setTimeout(() => persist(next), PERSIST_DEBOUNCE_MS)
   }
 
-  /** Salva subito ciò che è in sospeso, e dice qual è la quantità adesso. */
+  // Arrivata in cache, la modifica non è più in sospeso: da qui in poi vale la cache,
+  // che può ricevere una quantità cambiata da un altro dispositivo.
+  useEffect(() => {
+    if (food.quantity === pendingRef.current) pendingRef.current = null
+  }, [food.quantity])
+
+  /** Salva subito la modifica in sospeso e la restituisce; `null` se non ce n'è. */
   const flush = () => {
     clearTimeout(timerRef.current)
     const latest = draftRef.current ?? pendingRef.current
@@ -78,6 +85,11 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const openFullEdit = () => {
+    const quantity = flush()
+    onOpenFullEdit(quantity == null ? food : { ...food, quantity })
+  }
+
   return (
     <div className="flex h-full flex-col items-center justify-center gap-inner bg-card px-4 py-3">
       <p className="max-w-full truncate text-sm font-medium text-foreground">{food.name}</p>
@@ -91,12 +103,7 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
         }}
       />
 
-      <Button
-        variant="outline"
-        size="sm"
-        className="gap-inner"
-        onClick={() => onOpenFullEdit({ ...food, quantity: flush() })}
-      >
+      <Button variant="outline" size="sm" className="gap-inner" onClick={openFullEdit}>
         <Edit className="h-4 w-4" aria-hidden="true" />
         Modifica completa
       </Button>

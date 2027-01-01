@@ -67,7 +67,7 @@ async function typeDraft(text: string) {
 
 /**
  * La card si può chiudere mentre si scrive: con lo swipe, aprendone un'altra o
- * scorrendo la pagina. L'editor si smonta senza che arrivi un `blur` (#338).
+ * scorrendo la pagina. L'editor si smonta e il `blur` non arriva allo stepper (#338).
  */
 describe('QuickQuantityEditor — chiusura con il testo ancora in corso', () => {
   it.each([
