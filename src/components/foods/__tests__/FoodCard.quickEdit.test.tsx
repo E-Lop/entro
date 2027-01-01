@@ -436,6 +436,54 @@ describe('dopo un salvataggio fallito dall\'editor rapido', () => {
     expect(quantities()).toEqual([6])
   })
 
+  it('«−» dopo un «+» già salvato salva il ritorno alla quantità di partenza', async () => {
+    increase()
+    await sent(6)
+    await cardShows(6)
+    decrease()
+
+    await sent(6, 5)
+    await editorShows('5 confezioni')
+  })
+
+  // La partenza era 5, ma nel database ora c'è 6: il 5 è una modifica come le altre.
+  it('tornare alla partenza dopo una scrittura riuscita e una fallita si salva', async () => {
+    increase()
+    await sent(6)
+    await cardShows(6)
+    const second = holdNext()
+    increase()
+    await sent(6, 7)
+    increase()
+    await second.fail()
+    await cardShows(6)
+
+    respond = succeed
+    decrease()
+    decrease()
+    decrease()
+    await sent(6, 7, 5)
+    await editorShows('5 confezioni')
+  })
+
+  it('dopo l\'errore la partenza è la quantità di adesso, non quella di prima', async () => {
+    respond = fail
+    increase()
+    await sent(6)
+    await editorShows('5 confezioni')
+    act(() => {
+      queryClient.setQueryData(LIST, [{ ...food, quantity: 8 }])
+    })
+    await editorShows('8 confezioni')
+    increase()
+    decrease()
+
+    respond = succeed
+    typeDraft('5')
+    confirm()
+    await sent(6, 5)
+  })
+
   it('se riesce la prima scrittura e fallisce la seconda, l\'editor torna alla prima', async () => {
     const first = holdNext()
     increase()
