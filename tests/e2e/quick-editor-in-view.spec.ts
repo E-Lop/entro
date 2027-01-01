@@ -56,7 +56,7 @@ async function expectReachable(page: Page) {
     await expect(target).toHaveCount(1)
     const covered = await target.evaluate((element) => {
       const { left, right, top, bottom } = element.getBoundingClientRect()
-      const isFree = (x: number, y: number) =>
+      const isClear = (x: number, y: number) =>
         element.contains(
           document.elementsFromPoint(x, y).find((found) => !found.closest('[data-sonner-toaster]')) ?? null,
         )
@@ -65,7 +65,7 @@ async function expectReachable(page: Page) {
         return Array.from({ length: count + 1 }, (_, step) => from + ((to - from) * step) / count)
       }
       return steps(left + 4, right - 4).flatMap((x) =>
-        steps(top + 4, bottom - 4).filter((y) => !isFree(x, y)).map((y) => [Math.round(x), Math.round(y)]),
+        steps(top + 4, bottom - 4).filter((y) => !isClear(x, y)).map((y) => [Math.round(x), Math.round(y)]),
       )
     })
     expect(covered).toEqual([])
@@ -114,7 +114,13 @@ test('se è già tutta visibile la pagina non si muove', async ({ page }) => {
 })
 
 test('su uno schermo largo, dove il pulsante «+» non c’è, la pagina non si muove', async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: TALL })
+  await page.setViewportSize({ width: 700, height: 1000 })
+  // Lo schermo finisce poco sotto la card, che è tutta visibile: quanto è alta
+  // dipende dai caratteri del sistema.
+  const bottom = await card(page, foodName(0))
+    .locator('xpath=ancestor::*[contains(@class, "overflow-hidden")][last()]')
+    .evaluate((element) => element.getBoundingClientRect().bottom)
+  await page.setViewportSize({ width: 700, height: Math.ceil(bottom) + 8 })
   const before = await settledScroll(page)
   await swipe(card(page, foodName(0)), 200)
   await expect(fullEdit(page)).toBeVisible()
