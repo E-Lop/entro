@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { QuickQuantityEditor } from '../QuickQuantityEditor'
+import { triggerHaptic } from '@/lib/haptics'
 import type { Food } from '@/lib/foods'
 
 const mutate = vi.fn()
@@ -26,6 +27,7 @@ function makeFood(overrides: Partial<Food> = {}): Food {
 
 beforeEach(() => {
   mutate.mockClear()
+  vi.mocked(triggerHaptic).mockClear()
   vi.spyOn(onlineManager, 'isOnline').mockReturnValue(true)
 })
 afterEach(cleanup)
@@ -51,6 +53,124 @@ describe('QuickQuantityEditor — persistenza', () => {
     unmount()
     expect(mutate).toHaveBeenCalled()
     expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('offline'))
+  })
+})
+
+/** Apre il campo e ci scrive `text`, senza confermare: niente Invio e niente `blur`. */
+async function typeDraft(text: string) {
+  await userEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+  const input = screen.getByRole('spinbutton', { name: 'Quantità' })
+  await userEvent.clear(input)
+  if (text) await userEvent.type(input, text)
+  return input
+}
+
+/**
+ * La card si può chiudere mentre si scrive: con lo swipe, aprendone un'altra o
+ * scorrendo la pagina. L'editor si smonta senza che arrivi un `blur` (#338).
+ */
+describe('QuickQuantityEditor — chiusura con il testo ancora in corso', () => {
+  it.each([
+    ['un numero valido', '12', 12],
+    ['un decimale', '2.5', 2.5],
+    ['«0», riportato al minimo', '0', 1],
+  ])('salva %s', async (_case, text, expected) => {
+    const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity: 5 })} onOpenFullEdit={vi.fn()} />)
+    await typeDraft(text)
+    unmount()
+    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: expected } }]])
+  })
+
+  it.each([
+    ['il testo è vuoto', 5, ''],
+    ['il numero è quello di partenza', 5, '5'],
+    ['la quantità era assente e il testo è vuoto', null, ''],
+  ])('non scrive niente se %s', async (_case, quantity, text) => {
+    const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity })} onOpenFullEdit={vi.fn()} />)
+    await typeDraft(text)
+    unmount()
+    expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('salva il numero anche se la quantità era assente', async () => {
+    const { unmount } = render(
+      <QuickQuantityEditor food={makeFood({ quantity: null, quantity_unit: null })} onOpenFullEdit={vi.fn()} />,
+    )
+    await typeDraft('3')
+    unmount()
+    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: 3 } }]])
+  })
+
+  it('un testo abbandonato con Esc non si salva', async () => {
+    const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity: 5 })} onOpenFullEdit={vi.fn()} />)
+    await typeDraft('12{Escape}')
+    unmount()
+    expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('svuotare il campo dopo «+» lascia la quantità data da «+»', async () => {
+    const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity: 5 })} onOpenFullEdit={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Aumenta quantità' }))
+    await typeDraft('')
+    unmount()
+    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: 6 } }]])
+  })
+
+  it('mentre si scrive non salva e non vibra, nemmeno passato il tempo del salvataggio', async () => {
+    vi.useFakeTimers()
+    try {
+      render(<QuickQuantityEditor food={makeFood({ quantity: 5 })} onOpenFullEdit={vi.fn()} />)
+      fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantità' }), { target: { value: '12' } })
+      vi.advanceTimersByTime(5000)
+      expect(mutate).not.toHaveBeenCalled()
+      expect(triggerHaptic).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('con il `blur` prima della chiusura la scrittura è una sola', async () => {
+    const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity: 5 })} onOpenFullEdit={vi.fn()} />)
+    fireEvent.blur(await typeDraft('12'))
+    unmount()
+    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: 12 } }]])
+  })
+})
+
+describe('QuickQuantityEditor — «Modifica completa» con una modifica in sospeso', () => {
+  // `fireEvent.click` non sposta il fuoco, quindi il `blur` non arriva: è il
+  // caso peggiore, e non dipende da come il browser tratta il tocco.
+  const openFullEdit = () => fireEvent.click(screen.getByRole('button', { name: /Modifica completa/ }))
+
+  it('consegna il numero che si sta scrivendo, e lo salva una volta sola', async () => {
+    const onOpenFullEdit = vi.fn()
+    const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity: 5 })} onOpenFullEdit={onOpenFullEdit} />)
+    await typeDraft('12')
+    openFullEdit()
+    unmount()
+    expect(onOpenFullEdit).toHaveBeenCalledWith(makeFood({ quantity: 12 }))
+    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: 12 } }]])
+  })
+
+  it('consegna la quantità appena cambiata con «+»', async () => {
+    const onOpenFullEdit = vi.fn()
+    const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity: 5 })} onOpenFullEdit={onOpenFullEdit} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Aumenta quantità' }))
+    openFullEdit()
+    unmount()
+    expect(onOpenFullEdit).toHaveBeenCalledWith(makeFood({ quantity: 6 }))
+    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: 6 } }]])
+  })
+
+  it('senza modifiche consegna l\'alimento com\'è e non scrive', () => {
+    const onOpenFullEdit = vi.fn()
+    const food = makeFood({ quantity: 5 })
+    const { unmount } = render(<QuickQuantityEditor food={food} onOpenFullEdit={onOpenFullEdit} />)
+    openFullEdit()
+    unmount()
+    expect(onOpenFullEdit).toHaveBeenCalledWith(food)
+    expect(mutate).not.toHaveBeenCalled()
   })
 })
 

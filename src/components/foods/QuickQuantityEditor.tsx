@@ -10,8 +10,12 @@ import type { Food } from '@/lib/foods'
 
 interface QuickQuantityEditorProps {
   food: Food
-  /** Apre la modale di modifica completa (comportamento swipe→destra precedente). */
-  onOpenFullEdit: () => void
+  /**
+   * Apre la modale di modifica completa (comportamento swipe→destra precedente).
+   * Riceve l'alimento con la quantità appena consegnata: la cache non ce l'ha
+   * ancora, e un form aperto col valore vecchio lo riscriverebbe (#338).
+   */
+  onOpenFullEdit: (food: Food) => void
 }
 
 /** Attende l'ultimo tap prima di persistere, per coalescere i tap rapidi su +/−. */
@@ -22,8 +26,9 @@ const PERSIST_DEBOUNCE_MS = 600
  *
  * Auto-save ottimistico: ogni tap aggiorna il valore locale e programma la persistenza
  * con debounce; alla chiusura (unmount) la modifica pendente viene subito salvata via
- * `useUpdateFood` (optimistic update + coda offline già gestiti nel hook). Cambia solo
- * il numero; l'unità si modifica in "Modifica completa".
+ * `useUpdateFood` (optimistic update + coda offline già gestiti nel hook), compreso il
+ * numero che si sta ancora scrivendo. Cambia solo il numero; l'unità si modifica in
+ * "Modifica completa".
  */
 export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEditorProps) {
   const updateMutation = useUpdateFood()
@@ -31,6 +36,8 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
 
   const [value, setValue] = useState<number | null>(food.quantity)
   const pendingRef = useRef<number | null>(food.quantity)
+  // Il numero a schermo nel campo, non ancora confermato: vince su `pendingRef`.
+  const draftRef = useRef<number | null>(null)
   const lastPersistedRef = useRef<number | null>(food.quantity)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const offlineNotifiedRef = useRef(false)
@@ -53,11 +60,20 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
     timerRef.current = setTimeout(() => persist(next), PERSIST_DEBOUNCE_MS)
   }
 
+  /** Salva subito ciò che è in sospeso, e dice qual è la quantità adesso. */
+  const flush = () => {
+    clearTimeout(timerRef.current)
+    const latest = draftRef.current ?? pendingRef.current
+    persist(latest)
+    return latest
+  }
+
   // Flush della modifica pendente alla chiusura della card (l'editor viene smontato).
+  // Non si conta sul `blur` del campo: se l'editor si smonta mentre si scrive non
+  // arriva allo stepper, in Chromium come in WebKit (#338).
   useEffect(() => {
     return () => {
-      clearTimeout(timerRef.current)
-      persist(pendingRef.current)
+      flush()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -66,9 +82,21 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
     <div className="flex h-full flex-col items-center justify-center gap-inner bg-card px-4 py-3">
       <p className="max-w-full truncate text-sm font-medium text-foreground">{food.name}</p>
 
-      <QuantityStepper value={value} unit={unit} onChange={handleChange} />
+      <QuantityStepper
+        value={value}
+        unit={unit}
+        onChange={handleChange}
+        onDraftChange={(draft) => {
+          draftRef.current = draft
+        }}
+      />
 
-      <Button variant="outline" size="sm" className="gap-inner" onClick={onOpenFullEdit}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="gap-inner"
+        onClick={() => onOpenFullEdit({ ...food, quantity: flush() })}
+      >
         <Edit className="h-4 w-4" aria-hidden="true" />
         Modifica completa
       </Button>

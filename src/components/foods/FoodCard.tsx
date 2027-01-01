@@ -112,9 +112,9 @@ export function FoodCard({ food, category, onEdit, onDelete, showHintAnimation =
           ? ({ close }) => (
               <QuickQuantityEditor
                 food={food}
-                onOpenFullEdit={() => {
+                onOpenFullEdit={(updated) => {
                   close()
-                  onEdit(food)
+                  onEdit(updated)
                 }}
               />
             )
