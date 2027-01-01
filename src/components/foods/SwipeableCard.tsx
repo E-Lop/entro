@@ -95,7 +95,7 @@ export function SwipeableCard({
 
   // All'apertura porta il focus nell'editor (torna alla card alla chiusura via tap/scroll).
   useEffect(() => {
-    if (isOpen) editorRef.current?.focus()
+    if (isOpen) editorRef.current?.focus({ preventScroll: true })
   }, [isOpen])
 
   // Hint animato: mini-swipe verso destra sulla prima card (una volta sola).
