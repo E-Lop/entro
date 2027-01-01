@@ -40,7 +40,7 @@ const food = {
   expiry_date: '2099-01-01',
   image_url: null,
   storage_location: 'fridge',
-  category_id: null,
+  category_id: 'dairy',
   notes: null,
 } as Partial<Food> as Food
 
