@@ -90,6 +90,12 @@ test.beforeEach(async ({ page }) => {
     .eq('user_id', userId)
     .select('id')
   expect(error ?? data?.length).toBe(4)
+  // Scadono tutti lo stesso giorno, e l'ordine in lista sarebbe casuale: la card
+  // del test deve stare in cima, o aprendola la pagina scorre e la richiude (#339).
+  for (const [name, expiry_date] of [[TARGET, '2020-01-01'], [OTHER, '2020-01-02']]) {
+    const { error } = await adminClient.from('foods').update({ expiry_date }).eq('user_id', userId).eq('name', name)
+    expect(error).toBeNull()
+  }
 
   // Il suggerimento animato sposta la prima card mentre il test la tocca.
   await page.addInitScript(() => localStorage.setItem('entro_hasSeenSwipeAnimation', 'true'))
@@ -123,10 +129,12 @@ test.describe('chiudere la card mentre si scrive un numero lo salva', () => {
   })
 
   test('aprendo un’altra card', async ({ page }) => {
+    // Se la seconda card non si vede tutta, aprirla fa scorrere la pagina e la richiude (#339).
+    await page.setViewportSize({ width: viewport.width, height: 1400 })
     await typeDraft(page, '13')
     await swipe(card(page, OTHER), 200)
-    await expect(page.getByRole('paragraph').filter({ hasText: OTHER })).toBeVisible()
     await expectStoredQuantity(13)
+    await expect(page.getByRole('paragraph').filter({ hasText: OTHER })).toBeVisible()
   })
 
   test('scorrendo la pagina', async ({ page }) => {

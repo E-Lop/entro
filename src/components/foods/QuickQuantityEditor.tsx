@@ -12,8 +12,8 @@ interface QuickQuantityEditorProps {
   food: Food
   /**
    * Apre la modale di modifica completa (comportamento swipe→destra precedente).
-   * Se c'è una modifica che la cache non ha ancora, l'alimento arriva con la
-   * quantità nuova: un form aperto col valore vecchio lo riscriverebbe (#338).
+   * Se una scrittura partita da qui non è ancora confermata, l'alimento arriva con
+   * quella quantità: un form aperto col valore vecchio lo riscriverebbe (#338).
    */
   onOpenFullEdit: (food: Food) => void
 }
@@ -35,18 +35,33 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   const unit = food.quantity_unit
 
   const [value, setValue] = useState<number | null>(food.quantity)
-  // La modifica fatta qui che la cache non ha ancora; `null` se non ce n'è.
-  const pendingRef = useRef<number | null>(null)
+  const pendingRef = useRef<number | null>(food.quantity)
   // La quantità che si sta scrivendo, non ancora confermata: vince su `pendingRef`.
   const draftRef = useRef<number | null>(null)
   const lastPersistedRef = useRef<number | null>(food.quantity)
+  // L'ultima scrittura partita da qui, finché la cache può non averla; `null` se
+  // vale la cache, che riceve anche le quantità cambiate da altri dispositivi.
+  const sentRef = useRef<{ quantity: number; saved: boolean } | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const offlineNotifiedRef = useRef(false)
 
   const persist = (next: number | null) => {
     if (next == null || next === lastPersistedRef.current) return
     lastPersistedRef.current = next
-    updateMutation.mutate({ id: food.id, data: { quantity: next } })
+    const sent = { quantity: next, saved: false }
+    sentRef.current = sent
+    // Con più scritture di fila queste callback scattano solo per l'ultima.
+    updateMutation.mutate(
+      { id: food.id, data: { quantity: next } },
+      {
+        onSuccess: () => {
+          sent.saved = true
+        },
+        onError: () => {
+          sentRef.current = null
+        },
+      },
+    )
     if (!onlineManager.isOnline() && !offlineNotifiedRef.current) {
       offlineNotifiedRef.current = true
       toast.info('Modifica salvata offline. Verrà sincronizzata quando torni online.')
@@ -61,33 +76,30 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
     timerRef.current = setTimeout(() => persist(next), PERSIST_DEBOUNCE_MS)
   }
 
-  // Arrivata in cache, la modifica non è più in sospeso: da qui in poi vale la cache,
-  // che può ricevere una quantità cambiata da un altro dispositivo.
+  // Prima dell'esito la cache può tornare indietro: la rilettura che segue una
+  // scrittura non ha ancora quella dopo. Il primo aggiornamento dopo l'esito vale.
   useEffect(() => {
-    if (food.quantity === pendingRef.current) pendingRef.current = null
-  }, [food.quantity])
+    if (sentRef.current?.saved) sentRef.current = null
+  }, [food])
 
-  /** Salva subito la modifica in sospeso e la restituisce; `null` se non ce n'è. */
+  /** Salva subito la modifica in sospeso, compreso il numero che si sta scrivendo. */
   const flush = () => {
     clearTimeout(timerRef.current)
-    const latest = draftRef.current ?? pendingRef.current
-    persist(latest)
-    return latest
+    persist(draftRef.current ?? pendingRef.current)
   }
 
   // Flush della modifica pendente alla chiusura della card (l'editor viene smontato).
   // Non si conta sul `blur` del campo: se l'editor si smonta mentre si scrive non
   // arriva allo stepper, in Chromium come in WebKit (#338).
   useEffect(() => {
-    return () => {
-      flush()
-    }
+    return flush
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const openFullEdit = () => {
-    const quantity = flush()
-    onOpenFullEdit(quantity == null ? food : { ...food, quantity })
+    flush()
+    const sent = sentRef.current
+    onOpenFullEdit(sent ? { ...food, quantity: sent.quantity } : food)
   }
 
   return (

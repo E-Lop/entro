@@ -46,6 +46,8 @@ const food = {
 
 let queryClient: QueryClient
 let writes: unknown[]
+/** Come risponde il server a ogni scrittura: di norma subito, e bene. */
+let respond: () => Promise<void>
 const onEdit = vi.fn<(food: Food) => void>()
 
 /** La card legge l'alimento dalla cache, come nella dashboard. */
@@ -70,12 +72,14 @@ beforeEach(() => {
   onlineManager.setOnline(true)
   onEdit.mockClear()
   writes = []
+  respond = async () => {}
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 360, height: 200 } as DOMRect)
   queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   queryClient.setMutationDefaults(['updateFood'], {
     mutationFn: async (variables: unknown) => {
       writes.push(variables)
+      await respond()
       return food
     },
   })
@@ -95,6 +99,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const increase = () => fireEvent.click(screen.getByRole('button', { name: 'Aumenta quantità' }))
+const decrease = () => fireEvent.click(screen.getByRole('button', { name: 'Diminuisci quantità' }))
 const openFullEdit = () => fireEvent.click(screen.getByRole('button', { name: 'Modifica completa' }))
 
 describe('«Modifica completa» dall\'editor rapido', () => {
@@ -146,6 +152,54 @@ describe('«Modifica completa» dall\'editor rapido', () => {
     await act(async () => {})
 
     expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8 }]])
+    expect(writes).toHaveLength(1)
+  })
+
+  it('dopo «+» e «−», che tornano al punto di partenza, vale la quantità cambiata altrove', async () => {
+    increase()
+    decrease()
+    await remoteChange(8)
+    openFullEdit()
+    await act(async () => {})
+
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8 }]])
+    expect(writes).toEqual([])
+  })
+
+  it('toccare il numero senza cambiarlo non lo riporta sopra quello cambiato altrove', async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+    fireEvent.blur(screen.getByRole('spinbutton', { name: 'Quantità' }))
+    await remoteChange(8)
+    openFullEdit()
+    await act(async () => {})
+
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8 }]])
+    expect(writes).toEqual([])
+  })
+
+  // Con la rete lenta la rilettura che segue la prima scrittura riporta la cache
+  // indietro mentre la seconda è ancora in viaggio.
+  it('con una scrittura ancora in viaggio il form riceve quella, e non la cache', async () => {
+    respond = () => new Promise(() => {})
+    increase()
+    await cardShows(6)
+    increase()
+    await cardShows(7)
+    await remoteChange(6)
+    openFullEdit()
+
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 7 }]])
+  })
+
+  it('se il salvataggio fallisce il form riceve la quantità che è rimasta', async () => {
+    respond = () => Promise.reject(new Error('rete'))
+    increase()
+    await waitFor(() => expect(writes).toHaveLength(1), { timeout: 2000 })
+    await cardShows(5)
+    openFullEdit()
+    await act(async () => {})
+
+    expect(onEdit.mock.calls).toEqual([[food]])
     expect(writes).toHaveLength(1)
   })
 

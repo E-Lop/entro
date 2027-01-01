@@ -15,6 +15,9 @@ vi.mock('@/hooks/useFoods', () => ({
 vi.mock('@/lib/haptics', () => ({ triggerHaptic: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
 
+/** Le scritture chieste, senza le callback passate a `mutate`. */
+const written = () => mutate.mock.calls.map(([variables]) => variables)
+
 function makeFood(overrides: Partial<Food> = {}): Food {
   return {
     id: 'food-1',
@@ -37,7 +40,7 @@ describe('QuickQuantityEditor — persistenza', () => {
     const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity: 1 })} onOpenFullEdit={vi.fn()} />)
     await userEvent.click(screen.getByRole('button', { name: 'Aumenta quantità' }))
     unmount() // la card si chiude → flush della modifica pendente
-    expect(mutate).toHaveBeenCalledWith({ id: 'food-1', data: { quantity: 2 } })
+    expect(written()).toEqual([{ id: 'food-1', data: { quantity: 2 } }])
   })
 
   it('non salva nulla se la quantità non è cambiata', async () => {
@@ -78,7 +81,7 @@ describe('QuickQuantityEditor — chiusura con il testo ancora in corso', () => 
     const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity: 5 })} onOpenFullEdit={vi.fn()} />)
     await typeDraft(text)
     unmount()
-    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: expected } }]])
+    expect(written()).toEqual([{ id: 'food-1', data: { quantity: expected } }])
   })
 
   it.each([
@@ -98,7 +101,7 @@ describe('QuickQuantityEditor — chiusura con il testo ancora in corso', () => 
     )
     await typeDraft('3')
     unmount()
-    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: 3 } }]])
+    expect(written()).toEqual([{ id: 'food-1', data: { quantity: 3 } }])
   })
 
   it('un testo abbandonato con Esc non si salva', async () => {
@@ -113,7 +116,7 @@ describe('QuickQuantityEditor — chiusura con il testo ancora in corso', () => 
     await userEvent.click(screen.getByRole('button', { name: 'Aumenta quantità' }))
     await typeDraft('')
     unmount()
-    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: 6 } }]])
+    expect(written()).toEqual([{ id: 'food-1', data: { quantity: 6 } }])
   })
 
   it('mentre si scrive non salva e non vibra, nemmeno passato il tempo del salvataggio', async () => {
@@ -134,7 +137,7 @@ describe('QuickQuantityEditor — chiusura con il testo ancora in corso', () => 
     const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity: 5 })} onOpenFullEdit={vi.fn()} />)
     fireEvent.blur(await typeDraft('12'))
     unmount()
-    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: 12 } }]])
+    expect(written()).toEqual([{ id: 'food-1', data: { quantity: 12 } }])
   })
 })
 
@@ -150,7 +153,7 @@ describe('QuickQuantityEditor — «Modifica completa» con una modifica in sosp
     openFullEdit()
     unmount()
     expect(onOpenFullEdit).toHaveBeenCalledWith(makeFood({ quantity: 12 }))
-    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: 12 } }]])
+    expect(written()).toEqual([{ id: 'food-1', data: { quantity: 12 } }])
   })
 
   it('consegna la quantità appena cambiata con «+»', async () => {
@@ -160,7 +163,7 @@ describe('QuickQuantityEditor — «Modifica completa» con una modifica in sosp
     openFullEdit()
     unmount()
     expect(onOpenFullEdit).toHaveBeenCalledWith(makeFood({ quantity: 6 }))
-    expect(mutate.mock.calls).toEqual([[{ id: 'food-1', data: { quantity: 6 } }]])
+    expect(written()).toEqual([{ id: 'food-1', data: { quantity: 6 } }])
   })
 
   it('senza modifiche consegna l\'alimento com\'è e non scrive', () => {
