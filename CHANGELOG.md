@@ -5,6 +5,12 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.7] - 2027-01-01
+
+### Fixed
+- **Se il salvataggio della quantità fallisce, l'editor rapido torna a quella salvata, e riscrivere lo stesso numero funziona** ([#342](https://github.com/E-Lop/entro/issues/342)). Il numero non salvato restava nell'editor come se lo fosse, e il secondo tentativo andava perso senza avviso. Se mentre arriva l'errore stai già scrivendo un altro numero, il tuo resta e si salva.
+- **L'editor rapido aperto segue la quantità cambiata da un altro dispositivo**, finché non la modifichi tu ([#342](https://github.com/E-Lop/entro/issues/342)). Mostrava quella di quando l'avevi aperto.
+
 ## [1.25.6] - 2027-01-01
 
 ### Fixed

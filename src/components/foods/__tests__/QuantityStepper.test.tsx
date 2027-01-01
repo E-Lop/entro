@@ -118,6 +118,30 @@ describe('QuantityStepper — testo in corso (#338)', () => {
   })
 })
 
+describe('QuantityStepper — campo aperto senza scriverci (#342)', () => {
+  it.each(['{Enter}', '{Tab}'])('uscirne con %s non conferma niente', async (key) => {
+    const onChange = vi.fn()
+    render(<QuantityStepper value={2} unit="pz" onChange={onChange} />)
+    await userEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+    await userEvent.keyboard(key)
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /Quantità: 2 pz/ })).toBeTruthy()
+  })
+
+  it('segue il valore che cambia, e riaperto dopo Esc non ricorda il testo abbandonato', async () => {
+    const { rerender } = render(<QuantityStepper value={12} unit="pz" onChange={vi.fn()} />)
+    const field = () => screen.getByRole('spinbutton', { name: 'Quantità' }) as HTMLInputElement
+    await userEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+    rerender(<QuantityStepper value={5} unit="pz" onChange={vi.fn()} />)
+    expect(field().value).toBe('5')
+
+    await userEvent.type(field(), '9{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+    expect(field().value).toBe('5')
+  })
+})
+
 describe('QuantityStepper — accessibilità', () => {
   it('annuncia il valore corrente con aria-live', () => {
     const { container } = render(<QuantityStepper value={2} unit="confezioni" onChange={vi.fn()} />)
