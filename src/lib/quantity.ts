@@ -48,6 +48,15 @@ export function clampQuantity(value: number | null | undefined, unit: QuantityUn
   return round2(value)
 }
 
+/**
+ * La quantità scritta a mano, o `null` se il testo non ne contiene una: vuoto o
+ * non numerico. Accetta la virgola come separatore.
+ */
+export function parseQuantityDraft(text: string, unit: QuantityUnit | null | undefined): number | null {
+  const parsed = parseFloat(text.replace(',', '.'))
+  return Number.isNaN(parsed) ? null : clampQuantity(parsed, unit)
+}
+
 /** `+`: da `null` parte dal minimo (primo tap imposta 1 pz); altrimenti +1 step. */
 export function incrementQuantity(value: number | null | undefined, unit: QuantityUnit | null | undefined): number {
   if (value == null) return minForUnit(unit)

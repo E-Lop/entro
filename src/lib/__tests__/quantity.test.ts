@@ -8,6 +8,7 @@ import {
   decrementQuantity,
   formatQuantity,
   DEFAULT_QUANTITY_UNIT,
+  parseQuantityDraft,
 } from '../quantity'
 import type { QuantityUnit } from '@/types/food.types'
 
@@ -54,6 +55,23 @@ describe('quantity — clamp (business rule: DB richiede > 0)', () => {
   it('lascia intatti i valori validi', () => {
     expect(clampQuantity(3, 'pz')).toBe(3)
     expect(clampQuantity(1.5, 'kg')).toBe(1.5)
+  })
+})
+
+describe('quantity — testo scritto a mano', () => {
+  it.each([
+    ['12', 'pz', 12],
+    ['2,5', 'kg', 2.5],
+    ['2.5', 'kg', 2.5],
+    ['0', 'pz', 1],
+    ['-3', 'kg', 0.1],
+    ['1,239', 'kg', 1.24],
+  ] as const)('«%s» in %s vale %s', (text, unit, expected) => {
+    expect(parseQuantityDraft(text, unit)).toBe(expected)
+  })
+
+  it.each(['', '  ', 'abc'])('«%s» non è una quantità', (text) => {
+    expect(parseQuantityDraft(text, 'pz')).toBeNull()
   })
 })
 

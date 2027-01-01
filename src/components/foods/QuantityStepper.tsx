@@ -9,7 +9,7 @@ import {
   canDecrement,
   incrementQuantity,
   decrementQuantity,
-  clampQuantity,
+  parseQuantityDraft,
   formatQuantity,
   DEFAULT_QUANTITY_UNIT,
 } from '@/lib/quantity'
@@ -19,6 +19,13 @@ interface QuantityStepperProps {
   value: number | null
   unit: QuantityUnit | null
   onChange: (value: number) => void
+  /**
+   * Il testo che si sta scrivendo e non è ancora confermato, a ogni tasto;
+   * `null` quando è confermato, o abbandonato con Esc. Serve a chi può smontare
+   * lo stepper a metà scrittura: in quel caso il `blur` non arriva fin qui
+   * (#338). Si legge con `parseQuantityDraft`.
+   */
+  onDraftChange?: (draft: string | null) => void
   disabled?: boolean
   className?: string
 }
@@ -31,7 +38,14 @@ interface QuantityStepperProps {
  * - Tocca il valore per digitare un numero preciso (decimali); blocca `-`/`e`.
  * - Il valore corrente è annunciato agli screen reader (`aria-live`).
  */
-export function QuantityStepper({ value, unit, onChange, disabled = false, className }: QuantityStepperProps) {
+export function QuantityStepper({
+  value,
+  unit,
+  onChange,
+  onDraftChange,
+  disabled = false,
+  className,
+}: QuantityStepperProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -51,10 +65,16 @@ export function QuantityStepper({ value, unit, onChange, disabled = false, class
     if (isEditing) inputRef.current?.focus()
   }, [isEditing])
 
-  const commitDraft = () => {
-    const parsed = parseFloat(draft.replace(',', '.'))
-    onChange(clampQuantity(Number.isNaN(parsed) ? value : parsed, unit))
+  const stopEditing = () => {
     setIsEditing(false)
+    onDraftChange?.(null)
+  }
+
+  // Un testo vuoto o non numerico lascia la quantità di prima, anche assente.
+  const commitDraft = () => {
+    const next = parseQuantityDraft(draft, unit)
+    if (next != null) onChange(next)
+    stopEditing()
   }
 
   return (
@@ -87,11 +107,14 @@ export function QuantityStepper({ value, unit, onChange, disabled = false, class
           value={draft}
           aria-label="Quantità"
           className="h-11 w-24 text-center text-xl font-semibold tabular-nums"
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            onDraftChange?.(e.target.value)
+          }}
           onKeyDown={(e) => {
             if (e.key === '-' || e.key === 'e' || e.key === 'E') e.preventDefault()
             if (e.key === 'Enter') commitDraft()
-            if (e.key === 'Escape') setIsEditing(false)
+            if (e.key === 'Escape') stopEditing()
           }}
           onBlur={commitDraft}
         />

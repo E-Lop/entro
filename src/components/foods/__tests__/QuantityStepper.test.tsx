@@ -89,6 +89,35 @@ describe('QuantityStepper — tap-to-type', () => {
   })
 })
 
+describe('QuantityStepper — testo in corso (#338)', () => {
+  const typing = async (value: number | null, text: string) => {
+    const onChange = vi.fn()
+    const onDraftChange = vi.fn()
+    render(<QuantityStepper value={value} unit="pz" onChange={onChange} onDraftChange={onDraftChange} />)
+    await userEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+    const input = screen.getByRole('spinbutton', { name: 'Quantità' })
+    await userEvent.clear(input)
+    await userEvent.type(input, text)
+    return { onChange, onDraftChange }
+  }
+
+  it('lo riporta a ogni tasto, senza confermarlo', async () => {
+    const { onChange, onDraftChange } = await typing(2, '15')
+    expect(onDraftChange.mock.calls.map(([draft]) => draft)).toEqual(['', '1', '15'])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it.each(['{Enter}', '{Escape}'])('dopo %s non c\'è più un testo in corso', async (key) => {
+    const { onDraftChange } = await typing(2, `15${key}`)
+    expect(onDraftChange).toHaveBeenLastCalledWith(null)
+  })
+
+  it.each([2, null])('confermare un testo vuoto non cambia la quantità (era %s)', async (value) => {
+    const { onChange } = await typing(value, '{Enter}')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
 describe('QuantityStepper — accessibilità', () => {
   it('annuncia il valore corrente con aria-live', () => {
     const { container } = render(<QuantityStepper value={2} unit="confezioni" onChange={vi.fn()} />)
