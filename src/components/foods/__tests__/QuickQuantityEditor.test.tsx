@@ -84,6 +84,17 @@ describe('QuickQuantityEditor — chiusura con il testo ancora in corso', () => 
     expect(written()).toEqual([{ id: 'food-1', data: { quantity: expected } }])
   })
 
+  // jsdom svuota un campo `number` che contiene la virgola, quindi qui il campo è di testo.
+  it('salva un decimale scritto con la virgola', async () => {
+    const { unmount } = render(<QuickQuantityEditor food={makeFood({ quantity: 5 })} onOpenFullEdit={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+    const input = screen.getByRole('spinbutton', { name: 'Quantità' })
+    input.setAttribute('type', 'text')
+    fireEvent.change(input, { target: { value: '2,5' } })
+    unmount()
+    expect(written()).toEqual([{ id: 'food-1', data: { quantity: 2.5 } }])
+  })
+
   it.each([
     ['il testo è vuoto', 5, ''],
     ['il numero è quello di partenza', 5, '5'],
