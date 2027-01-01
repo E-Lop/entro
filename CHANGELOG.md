@@ -8,7 +8,7 @@ e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 ## [1.25.6] - 2027-01-01
 
 ### Fixed
-- **Aprendo una card con lo swipe, l'editor della quantità resta aperto e si vede tutto, ovunque sia la card** ([#339](https://github.com/E-Lop/entro/issues/339)). Se non era tutta visibile si richiudeva da sola appena aperta: il browser faceva scorrere la pagina verso l'editor, e lo scroll chiude la card. Ora la pagina si sposta quanto basta a mostrarla tutta, e la chiude solo lo scroll fatto da te. Grazie a [Yheo-Nr1](https://github.com/Yheo-Nr1), che ha aperto la correzione da cui parte questa ([#341](https://github.com/E-Lop/entro/pull/341)).
+- **Aprendo una card con lo swipe, l'editor della quantità resta aperto e si vede tutto, ovunque sia la card** ([#339](https://github.com/E-Lop/entro/issues/339)). Se non era tutta visibile si richiudeva da sola appena aperta: il browser faceva scorrere la pagina verso l'editor, e lo scroll chiude la card. Ora la pagina si sposta quanto basta a mostrarla tutta, e la card si chiude solo se scorri tu. Non si chiude più nemmeno mentre scrivi, se la tastiera copre il numero. Grazie a [Yheo-Nr1](https://github.com/Yheo-Nr1), che ha aperto la correzione da cui parte questa ([#341](https://github.com/E-Lop/entro/pull/341)).
 
 ## [1.25.5] - 2027-01-01
 

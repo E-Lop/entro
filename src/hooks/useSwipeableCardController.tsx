@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { SwipeableCardContext } from './swipeableCardContext'
 
 const SCROLL_GESTURES = ['touchmove', 'wheel', 'keydown'] as const
+const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']
 
 /**
  * Coordina le card apribili (editor rapido di quantità) di una lista:
@@ -13,7 +14,9 @@ const SCROLL_GESTURES = ['touchmove', 'wheel', 'keydown'] as const
  *
  * L'evento `scroll` non dice chi ha mosso la pagina, e aprire una card la muove per
  * portare l'editor nello schermo (#339). Conta quindi solo lo scroll che arriva dopo un
- * gesto fatto a card aperta: un dito che si muove, la rotella o un tasto.
+ * gesto fatto a card aperta: un dito che si muove, la rotella o un tasto che scorre.
+ * Scrivere la quantità non conta: se la tastiera del telefono copre il campo è il
+ * browser a scorrere, e l'editor si chiuderebbe alla prima cifra.
  */
 export function SwipeableCardProvider({ children }: { children: React.ReactNode }) {
   const [openId, setOpenId] = useState<string | null>(null)
@@ -26,7 +29,8 @@ export function SwipeableCardProvider({ children }: { children: React.ReactNode 
   useEffect(() => {
     if (openId == null) return
     let userMoved = false
-    const onGesture = () => {
+    const onGesture = (event: Event) => {
+      if (event instanceof KeyboardEvent && !SCROLL_KEYS.includes(event.key)) return
       userMoved = true
     }
     const onScroll = () => {

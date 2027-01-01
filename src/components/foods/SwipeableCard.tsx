@@ -95,8 +95,9 @@ export function SwipeableCard({
 
   // All'apertura porta il focus nell'editor (torna alla card alla chiusura via tap/scroll)
   // e la card tutta nello schermo: se è già visibile, `nearest` non sposta niente (#339).
-  // Chrome su Android ignora `preventScroll` e scorre già al focus: la card resta aperta
-  // lo stesso, perché il controller la chiude solo allo scroll dell'utente.
+  // Chrome e Firefox su Android ignorano `preventScroll` e scorrono già al focus: la card
+  // resta aperta lo stesso, perché il controller la chiude solo allo scroll dell'utente.
+  // BCD `api.HTMLElement.focus.options_preventScroll_parameter`, verificata il 1° gen 2027.
   useEffect(() => {
     if (!isOpen) return
     editorRef.current?.focus({ preventScroll: true })
@@ -201,8 +202,8 @@ export function SwipeableCard({
 
   return (
     // I margini di scroll tengono la card fuori da ciò che è fisso sulla pagina:
-    // l'intestazione (`h-16`) e il pulsante «+» (`bottom-6` più `h-14`).
-    <div className="relative scroll-mb-20 scroll-mt-16 overflow-hidden" ref={cardRef}>
+    // l'intestazione (`h-16`) e il pulsante «+» (`bottom-6` più `h-14`, nascosto da `sm`).
+    <div className="relative scroll-mb-20 scroll-mt-16 overflow-hidden sm:scroll-mb-0" ref={cardRef}>
       {/* Sfondo Elimina (destructive) — rivelato dallo swipe a sinistra */}
       <div
         className="absolute inset-0 bg-destructive flex items-center justify-end px-6 transition-opacity duration-200"

@@ -49,7 +49,7 @@ describe('useSwipeableCardController — chiusura allo scroll', () => {
   it.each([
     ['un dito che si muove', () => fireEvent.touchMove(window)],
     ['la rotella', () => fireEvent.wheel(window)],
-    ['un tasto', () => fireEvent.keyDown(window, { key: 'PageDown' })],
+    ['un tasto che scorre', () => fireEvent.keyDown(window, { key: 'PageDown' })],
   ])('lo scroll che segue %s chiude la card aperta', async (_, gesture) => {
     renderList()
     await userEvent.click(screen.getByText('open-A'))
@@ -62,6 +62,14 @@ describe('useSwipeableCardController — chiusura allo scroll', () => {
   it('uno scroll che non viene da un gesto la lascia aperta', async () => {
     renderList()
     await userEvent.click(screen.getByText('open-A'))
+    fireEvent.scroll(window)
+    expect(state('A')).toBe('open')
+  })
+
+  it('scrivere una cifra non conta come gesto', async () => {
+    renderList()
+    await userEvent.click(screen.getByText('open-A'))
+    fireEvent.keyDown(window, { key: '1' })
     fireEvent.scroll(window)
     expect(state('A')).toBe('open')
   })

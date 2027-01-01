@@ -24,7 +24,7 @@ export async function openDashboardWithFoods(page: Page, email: string, count: n
   for (let index = 0; index < count; index++) {
     const { data, error } = await adminClient
       .from('foods')
-      .update({ quantity, quantity_unit: 'confezioni', expiry_date: `2020-01-0${index + 1}` })
+      .update({ quantity, quantity_unit: 'confezioni', expiry_date: `2020-01-${String(index + 1).padStart(2, '0')}` })
       .eq('user_id', userId)
       .eq('name', foodName(index))
       .select('id')
@@ -67,17 +67,25 @@ export async function swipe(target: Locator, distance: number) {
 
 /**
  * Un dito che scorre la pagina davvero, con gli eventi di tocco del browser.
- * `distance` positiva porta verso il basso. Il comando è di Chromium.
+ * `distance` positiva porta verso il basso. Il comando è di Chromium; quello che fa
+ * tutto il gesto da solo, `Input.synthesizeScrollGesture`, su Linux non muove la pagina.
  */
 export async function scrollWithFinger(page: Page, distance: number) {
   const { width, height } = page.viewportSize()!
   const client = await page.context().newCDPSession(page)
-  await client.send('Input.synthesizeScrollGesture', {
-    x: width / 2,
-    y: height / 2,
-    yDistance: -distance,
-    gestureSourceType: 'touch',
-    preventFling: true,
-  })
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', moved = 0) =>
+    client.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: width / 2, y: height / 2 - moved }],
+    })
+  const before = await page.evaluate(() => scrollY)
+  await touch('touchStart')
+  for (let step = 1; step <= 10; step++) {
+    await touch('touchMove', (distance * step) / 10)
+    await page.waitForTimeout(16)
+  }
+  await touch('touchEnd')
   await client.detach()
+  // Se il gesto non muove la pagina il test non prova niente: lo dice qui.
+  await expect.poll(() => page.evaluate(() => scrollY)).not.toBe(before)
 }

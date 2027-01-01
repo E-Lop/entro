@@ -13,7 +13,7 @@ import { card, foodName, fullEdit, openDashboardWithFoods, PHONE, scrollWithFing
 test.use(PHONE)
 
 const COUNT = 6
-const TALL = 839
+const TALL = PHONE.viewport.height
 const SHORT = 664
 
 let email: string
@@ -27,7 +27,7 @@ test.afterEach(async () => {
   await deleteE2EUserByEmail(email)
 })
 
-const number = (page: Page) => page.getByRole('button', { name: /Tocca per modificare/ })
+const numberButton = (page: Page) => page.getByRole('button', { name: /Tocca per modificare/ })
 
 /** Aspetta che la pagina sia ferma, e ridà la sua posizione. */
 const settledScroll = (page: Page) =>
@@ -46,14 +46,26 @@ const settledScroll = (page: Page) =>
       }),
   )
 
-/** Un dito su uno degli angoli tocca proprio quel bottone, non ciò che gli sta sopra. */
+/**
+ * L'editor non ha niente sopra, e così i suoi due bottoni: si guarda un punto ogni
+ * 12 px, bordi compresi. Gli avvisi non contano: quello di benvenuto se ne va da solo.
+ */
 async function expectReachable(page: Page) {
-  for (const target of [number(page), fullEdit(page)]) {
+  const editor = fullEdit(page).locator('xpath=ancestor::*[@tabindex="-1"][1]')
+  for (const target of [editor, numberButton(page), fullEdit(page)]) {
     await expect(target).toHaveCount(1)
     const covered = await target.evaluate((element) => {
       const { left, right, top, bottom } = element.getBoundingClientRect()
-      return [left + 4, right - 4].flatMap((x) =>
-        [top + 4, bottom - 4].filter((y) => !element.contains(document.elementFromPoint(x, y))).map((y) => [x, y]),
+      const isFree = (x: number, y: number) =>
+        element.contains(
+          document.elementsFromPoint(x, y).find((found) => !found.closest('[data-sonner-toaster]')) ?? null,
+        )
+      const steps = (from: number, to: number) => {
+        const count = Math.ceil((to - from) / 12)
+        return Array.from({ length: count + 1 }, (_, step) => from + ((to - from) * step) / count)
+      }
+      return steps(left + 4, right - 4).flatMap((x) =>
+        steps(top + 4, bottom - 4).filter((y) => !isFree(x, y)).map((y) => [Math.round(x), Math.round(y)]),
       )
     })
     expect(covered).toEqual([])
@@ -101,6 +113,14 @@ test('se è già tutta visibile la pagina non si muove', async ({ page }) => {
   expect(await settledScroll(page)).toBe(before)
 })
 
+test('su uno schermo largo, dove il pulsante «+» non c’è, la pagina non si muove', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: TALL })
+  const before = await settledScroll(page)
+  await swipe(card(page, foodName(0)), 200)
+  await expect(fullEdit(page)).toBeVisible()
+  expect(await settledScroll(page)).toBe(before)
+})
+
 test('dopo un’apertura che ha spostato la pagina, scorrere con il dito chiude la card', async ({ page }) => {
   await swipe(card(page, foodName(1)), 200)
   expect(await settledScroll(page)).toBeGreaterThan(0)
@@ -120,8 +140,22 @@ test('toccare il numero lascia la card aperta', async ({ page }) => {
   await page.setViewportSize({ width: PHONE.viewport.width, height: SHORT })
   await swipe(card(page, foodName(1)), 200)
   await settledScroll(page)
-  await number(page).tap()
+  await numberButton(page).tap()
   await expect(page.getByRole('spinbutton', { name: 'Quantità' })).toBeFocused()
   await settledScroll(page)
   await expect(fullEdit(page)).toBeVisible()
+})
+
+test('scrivere il numero con la tastiera aperta non chiude la card', async ({ page }) => {
+  await swipe(card(page, foodName(1)), 200)
+  await settledScroll(page)
+  await numberButton(page).tap()
+  const input = page.getByRole('spinbutton', { name: 'Quantità' })
+  await expect(input).toBeFocused()
+  // La tastiera del telefono lascia meno spazio alla pagina: il campo finisce fuori.
+  await page.setViewportSize({ width: PHONE.viewport.width, height: 400 })
+  await input.selectText()
+  await page.keyboard.type('12')
+  await settledScroll(page)
+  await expect(input).toHaveValue('12')
 })
