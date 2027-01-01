@@ -5,6 +5,13 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.5] - 2027-01-01
+
+### Fixed
+- **L'editor rapido salva il numero che stai scrivendo, comunque si chiuda la card** ([#338](https://github.com/E-Lop/entro/issues/338)). Chiudendola con lo swipe, aprendone un'altra o scorrendo la lista mentre scrivevi, il numero andava perso senza avviso.
+- **«Modifica completa» apre il modulo con la quantità appena cambiata** ([#338](https://github.com/E-Lop/entro/issues/338)). Si apriva con quella di prima, e salvando il modulo la quantità vecchia tornava al posto della nuova.
+- **Un campo lasciato vuoto non aggiunge più una quantità a un alimento che non ce l'ha** ([#338](https://github.com/E-Lop/entro/issues/338)). Prima diventava il minimo dell'unità, per esempio 1.
+
 ## [1.25.4] - 2026-12-30
 
 ### Fixed
@@ -1547,7 +1554,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.4...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.5...HEAD
+[1.25.5]: https://github.com/E-Lop/entro/compare/v1.25.4...v1.25.5
 [1.25.4]: https://github.com/E-Lop/entro/compare/v1.25.3...v1.25.4
 [1.25.3]: https://github.com/E-Lop/entro/compare/v1.25.2...v1.25.3
 [1.25.2]: https://github.com/E-Lop/entro/compare/v1.25.1...v1.25.2
