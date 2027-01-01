@@ -46,10 +46,14 @@ describe('useSwipeableCardController — una sola card aperta', () => {
 })
 
 describe('useSwipeableCardController — chiusura allo scroll', () => {
-  it.each([
+  const key = (name: string): [string, () => void] => [
+    `il tasto «${name}»`,
+    () => fireEvent.keyDown(window, { key: name }),
+  ]
+  it.each<[string, () => void]>([
     ['un dito che si muove', () => fireEvent.touchMove(window)],
     ['la rotella', () => fireEvent.wheel(window)],
-    ['un tasto che scorre', () => fireEvent.keyDown(window, { key: 'PageDown' })],
+    ...['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].map(key),
   ])('lo scroll che segue %s chiude la card aperta', async (_, gesture) => {
     renderList()
     await userEvent.click(screen.getByText('open-A'))
@@ -66,10 +70,19 @@ describe('useSwipeableCardController — chiusura allo scroll', () => {
     expect(state('A')).toBe('open')
   })
 
-  it('scrivere una cifra non conta come gesto', async () => {
+  it.each(['1', 'ArrowUp'])('il tasto «%s» premuto in un campo non conta come gesto', async (key) => {
+    renderList()
+    render(<input aria-label="Quantità" />)
+    await userEvent.click(screen.getByText('open-A'))
+    fireEvent.keyDown(screen.getByLabelText('Quantità'), { key })
+    fireEvent.scroll(window)
+    expect(state('A')).toBe('open')
+  })
+
+  it('un tasto che non scorre non conta come gesto', async () => {
     renderList()
     await userEvent.click(screen.getByText('open-A'))
-    fireEvent.keyDown(window, { key: '1' })
+    fireEvent.keyDown(window, { key: 'Tab' })
     fireEvent.scroll(window)
     expect(state('A')).toBe('open')
   })
