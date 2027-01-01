@@ -421,9 +421,9 @@ jobs:
         run: npm run test:e2e
 
       # Un test fallito e passato al secondo tentativo lascia la corsa verde, e
-      # `failure()` è falso (#336). Con `trace: 'retain-on-failure'` di
-      # `playwright.config.ts` resta però la sua traccia, e solo quella dei
-      # tentativi falliti: se ce n'è una, la raccolta qui sotto parte lo stesso.
+      # `failure()` è falso (#336). Con la traccia `retain-on-failure` di
+      # `playwright.config.ts` resta però la sua, e solo quella dei tentativi
+      # falliti: se ce n'è una, la raccolta qui sotto parte lo stesso.
       - name: Tracce di tentativi falliti in una corsa verde
         id: flaky
         run: |
