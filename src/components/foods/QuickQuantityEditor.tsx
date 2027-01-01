@@ -30,27 +30,47 @@ const PERSIST_DEBOUNCE_MS = 600
  * `useUpdateFood` (optimistic update + coda offline già gestiti nel hook), compreso il
  * numero che si sta ancora scrivendo. Cambia solo il numero; l'unità si modifica in
  * "Modifica completa".
+ *
+ * Senza modifiche mostra la quantità dell'alimento, che viene dalla cache. Ci torna
+ * anche quando un salvataggio fallisce, così card ed editor dicono lo stesso numero
+ * e riscriverlo lo salva (#342).
  */
 export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEditorProps) {
   const updateMutation = useUpdateFood()
   const unit = food.quantity_unit
 
-  const [value, setValue] = useState<number | null>(food.quantity)
-  const pendingRef = useRef<number | null>(food.quantity)
+  // La quantità cambiata da qui; `null` finché vale quella dell'alimento.
+  const [edited, setEdited] = useState<number | null>(null)
+  // La quantità che c'era alla prima modifica: tornarci vuol dire non aver cambiato niente.
+  // È `null` quando non c'è una modifica, e da quando parte una scrittura.
+  const startRef = useRef<number | null>(null)
+  // La modifica non ancora salvata, in attesa della pausa.
+  const pendingRef = useRef<number | null>(null)
   // Il testo che si sta scrivendo, non ancora confermato: vince su `pendingRef`.
   const draftRef = useRef<string | null>(null)
-  const unitRef = useRef(unit)
-  const lastPersistedRef = useRef<number | null>(food.quantity)
-  // L'ultima scrittura partita da qui. `savedAt` è l'`updated_at` della riga salvata,
-  // e manca finché il server non risponde.
+  const foodRef = useRef(food)
+  // L'ultima scrittura partita da qui, se non è fallita. `savedAt` è l'`updated_at`
+  // della riga salvata, e manca finché il server non risponde.
   const sentRef = useRef<{ quantity: number; savedAt?: string | null } | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const offlineNotifiedRef = useRef(false)
 
+  const discardEdit = () => {
+    setEdited(null)
+    startRef.current = null
+    pendingRef.current = null
+  }
+
   const persist = (next: number | null) => {
-    if (next == null || next === lastPersistedRef.current) return
-    lastPersistedRef.current = next
+    pendingRef.current = null
+    const current = sentRef.current ?? foodRef.current
+    if (next == null) return
+    if (next === current.quantity || next === startRef.current) {
+      if (sentRef.current == null) discardEdit()
+      return
+    }
     sentRef.current = { quantity: next }
+    startRef.current = null
     // Con più scritture di fila queste callback scattano solo per l'ultima.
     updateMutation.mutate(
       { id: food.id, data: { quantity: next } },
@@ -60,6 +80,8 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
         },
         onError: () => {
           sentRef.current = null
+          // Una modifica fatta nel frattempo resta, e si salva da sola.
+          if (pendingRef.current == null) setEdited(null)
         },
       },
     )
@@ -70,22 +92,25 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   }
 
   const handleChange = (next: number) => {
-    setValue(next)
-    pendingRef.current = next
     triggerHaptic('nudge')
     clearTimeout(timerRef.current)
+    if (edited == null) startRef.current = food.quantity
+    // Tornati al punto di partenza senza aver salvato niente: non è una modifica.
+    if (next === startRef.current) return discardEdit()
+    setEdited(next)
+    pendingRef.current = next
     timerRef.current = setTimeout(() => persist(next), PERSIST_DEBOUNCE_MS)
   }
 
-  // La chiusura legge l'unità di adesso, che può cambiare da un altro dispositivo.
+  // La chiusura legge l'alimento di adesso, che può cambiare da un altro dispositivo.
   useEffect(() => {
-    unitRef.current = unit
-  }, [unit])
+    foodRef.current = food
+  }, [food])
 
   /** Salva subito la modifica in sospeso, compreso il numero che si sta scrivendo. */
   const flush = () => {
     clearTimeout(timerRef.current)
-    const typed = draftRef.current == null ? null : parseQuantityDraft(draftRef.current, unitRef.current)
+    const typed = draftRef.current == null ? null : parseQuantityDraft(draftRef.current, foodRef.current.quantity_unit)
     persist(typed ?? pendingRef.current)
   }
 
@@ -112,7 +137,7 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
       <p className="max-w-full truncate text-sm font-medium text-foreground">{food.name}</p>
 
       <QuantityStepper
-        value={value}
+        value={edited ?? food.quantity}
         unit={unit}
         onChange={handleChange}
         onDraftChange={(draft) => {

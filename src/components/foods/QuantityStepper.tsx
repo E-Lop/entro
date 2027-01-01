@@ -47,7 +47,9 @@ export function QuantityStepper({
   className,
 }: QuantityStepperProps) {
   const [isEditing, setIsEditing] = useState(false)
-  const [draft, setDraft] = useState('')
+  // `null` finché non si scrive: il campo aperto segue `value`, che può cambiare
+  // sotto le dita quando un salvataggio fallisce (#342).
+  const [draft, setDraft] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   /**
@@ -67,12 +69,14 @@ export function QuantityStepper({
 
   const stopEditing = () => {
     setIsEditing(false)
+    setDraft(null)
     onDraftChange?.(null)
   }
 
   // Un testo vuoto o non numerico lascia la quantità di prima, anche assente.
+  // Un campo aperto e mai toccato non conferma niente.
   const commitDraft = () => {
-    const next = parseQuantityDraft(draft, unit)
+    const next = draft == null ? null : parseQuantityDraft(draft, unit)
     if (next != null) onChange(next)
     stopEditing()
   }
@@ -104,7 +108,7 @@ export function QuantityStepper({
           inputMode="decimal"
           step={stepForUnit(unit)}
           min={0}
-          value={draft}
+          value={draft ?? (value == null ? '' : String(value))}
           aria-label="Quantità"
           className="h-11 w-24 text-center text-xl font-semibold tabular-nums"
           onChange={(e) => {
@@ -124,10 +128,7 @@ export function QuantityStepper({
           disabled={disabled}
           aria-label={`Quantità: ${formatQuantity(value, unit)}. Tocca per modificare`}
           className="min-w-24 rounded-md px-2 py-1 text-center leading-tight focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
-          onClick={() => {
-            setDraft(value == null ? '' : String(value))
-            setIsEditing(true)
-          }}
+          onClick={() => setIsEditing(true)}
         >
           <span aria-live="polite" className="block text-2xl font-semibold tabular-nums text-foreground">
             {value == null ? '—' : value}

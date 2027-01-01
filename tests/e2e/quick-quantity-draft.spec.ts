@@ -114,3 +114,49 @@ test.describe('«Modifica completa» apre il form con la quantità nuova', () =>
     await expect.poll(storedFood, { timeout: 5_000 }).toEqual({ quantity: START + 1, notes: 'Aperto oggi' })
   })
 })
+
+test.describe('se il salvataggio fallisce, l’editor torna alla quantità del database (#342)', () => {
+  const editorShows = (page: Page, quantity: number) =>
+    expect(page.getByRole('button', { name: `Quantità: ${quantity} confezioni. Tocca per modificare` })).toBeVisible()
+
+  /** Rifiuta la prima scrittura sugli alimenti, lascia passare le altre, e le conta tutte. */
+  async function rejectFirstWrite(page: Page) {
+    const writes: unknown[] = []
+    await page.route('**/rest/v1/foods?id=*', (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue()
+      writes.push(route.request().postDataJSON())
+      return writes.length === 1
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"x","code":"XX000"}' })
+        : route.continue()
+    })
+    return writes
+  }
+
+  async function failToSave(page: Page, text: string) {
+    const writes = await rejectFirstWrite(page)
+    await typeDraft(page, text)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-sonner-toast][data-type="error"]')).toBeVisible()
+    await editorShows(page, START)
+    return writes
+  }
+
+  test('e lo stesso numero riscritto si salva', async ({ page }) => {
+    const writes = await failToSave(page, '12')
+    expect((await storedFood()).quantity).toBe(START)
+
+    await typeDraft(page, '12')
+    await page.keyboard.press('Enter')
+    await expectStoredQuantity(12)
+    await editorShows(page, 12)
+    expect(writes).toEqual([{ quantity: 12 }, { quantity: 12 }])
+  })
+
+  test('e «Modifica completa» apre il form con quella, senza ripetere la scrittura', async ({ page }) => {
+    const writes = await failToSave(page, '12')
+    await fullEdit(page).tap()
+    await expect(page.getByRole('dialog').locator('input[name="quantity"]')).toHaveValue(String(START))
+    expect(writes).toEqual([{ quantity: 12 }])
+    expect((await storedFood()).quantity).toBe(START)
+  })
+})

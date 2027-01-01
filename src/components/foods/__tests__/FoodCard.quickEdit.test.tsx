@@ -74,6 +74,16 @@ function swipeOpen() {
   fireEvent.touchEnd(title, { changedTouches: [{ clientX: 220, clientY: 20 }], touches: [] })
 }
 
+function openCard(shown: Food) {
+  queryClient.setQueryData(LIST, [shown])
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CardFromCache />
+    </QueryClientProvider>,
+  )
+  swipeOpen()
+}
+
 beforeEach(() => {
   onlineManager.setOnline(true)
   onEdit.mockClear()
@@ -91,13 +101,7 @@ beforeEach(() => {
       return saved
     },
   })
-  queryClient.setQueryData(LIST, [food])
-  render(
-    <QueryClientProvider client={queryClient}>
-      <CardFromCache />
-    </QueryClientProvider>,
-  )
-  swipeOpen()
+  openCard(food)
 })
 
 afterEach(() => {
@@ -156,6 +160,12 @@ describe('«Modifica completa» dall\'editor rapido', () => {
     expect(writes).toEqual([])
   })
 
+  it('senza modifiche anche l\'editor mostra la quantità cambiata altrove', async () => {
+    await remoteChange(8)
+
+    expect(screen.getByRole('button', { name: 'Quantità: 8 confezioni. Tocca per modificare' })).toBeTruthy()
+  })
+
   it('dopo un «+» già salvato vince la quantità cambiata altrove più tardi', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aumenta quantità' }))
     await waitFor(() => expect(writes).toEqual([{ id: 'food-1', data: { quantity: 6 } }]), { timeout: 2000 })
@@ -177,6 +187,43 @@ describe('«Modifica completa» dall\'editor rapido', () => {
 
     expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: 8, updated_at: expect.any(String) }]])
     expect(writes).toEqual([])
+  })
+
+  // «+» e «−» sono veloci: l'altro dispositivo può arrivare dopo o in mezzo.
+  it.each(['dopo', 'in mezzo'])('«+» e «−» non riscrivono la quantità cambiata altrove %s', async (when) => {
+    increase()
+    if (when === 'in mezzo') await remoteChange(8)
+    decrease()
+    if (when === 'dopo') await remoteChange(8)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)))
+
+    expect(screen.getByRole('button', { name: 'Quantità: 8 confezioni. Tocca per modificare' })).toBeTruthy()
+    expect(writes).toEqual([])
+  })
+
+  // Confermato o no, il numero di partenza conta allo stesso modo.
+  it.each(['confermato con Invio', 'non confermato'])('dopo «+» il numero di partenza scritto a mano, %s, non riscrive la quantità cambiata altrove', async (how) => {
+    increase()
+    await remoteChange(8)
+    fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+    const field = screen.getByRole('spinbutton', { name: 'Quantità' })
+    fireEvent.change(field, { target: { value: '5' } })
+    if (how === 'confermato con Invio') fireEvent.keyDown(field, { key: 'Enter' })
+    cleanup()
+    await act(async () => {})
+
+    expect(writes).toEqual([])
+  })
+
+  it('dopo «+» e «−» una quantità cambiata altrove è la partenza nuova: scrivere quella vecchia la salva', async () => {
+    increase()
+    decrease()
+    await remoteChange(8)
+    fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantità' }), { target: { value: '5' } })
+    cleanup()
+
+    await waitFor(() => expect(writes).toEqual([{ id: 'food-1', data: { quantity: 5 } }]))
   })
 
   it('toccare il numero senza cambiarlo non lo riporta sopra quello cambiato altrove', async () => {
@@ -250,5 +297,276 @@ describe('«Modifica completa» dall\'editor rapido', () => {
 
     expect(onEdit.mock.calls).toEqual([[food]])
     expect(writes).toEqual([])
+  })
+})
+
+/**
+ * Un salvataggio fallito riporta l'editor alla quantità rimasta nel database
+ * (#342). Prima restava il numero non salvato, segnato come salvato: riscriverlo
+ * non faceva partire niente, e senza avviso.
+ */
+describe('dopo un salvataggio fallito dall\'editor rapido', () => {
+  const editorShows = (text: string) => screen.findByRole('button', { name: `Quantità: ${text}. Tocca per modificare` })
+  const shown = () => screen.getByRole('button', { name: /Tocca per modificare/ }).getAttribute('aria-label')
+  const field = () => screen.getByRole('spinbutton', { name: 'Quantità' })
+  const openField = () => fireEvent.click(screen.getByRole('button', { name: /Tocca per modificare/ }))
+  const typeDraft = (text: string) => {
+    openField()
+    fireEvent.change(field(), { target: { value: text } })
+  }
+  const confirm = () => fireEvent.keyDown(field(), { key: 'Enter' })
+  const quantities = () => writes.map((write) => (write as { data: Partial<Food> }).data.quantity)
+  const sent = (...expected: number[]) => waitFor(() => expect(quantities()).toEqual(expected), { timeout: 2000 })
+  /** Oltre la pausa dopo cui l'editor salva da solo. */
+  const waitForAutoSave = () => act(() => new Promise((resolve) => setTimeout(resolve, 700)))
+
+  const succeed = async () => {}
+  const fail = () => Promise.reject(new Error('rete'))
+  /** La prossima scrittura resta in viaggio finché il test non decide com'è andata. */
+  const holdNext = () => {
+    let settle = { ok: () => {}, fail: () => {} }
+    respond = () => new Promise<void>((resolve, reject) => {
+      settle = { ok: resolve, fail: () => reject(new Error('rete')) }
+    })
+    return { ok: () => act(async () => settle.ok()), fail: () => act(async () => settle.fail()) }
+  }
+
+  it('l\'editor mostra la quantità rimasta, e lo stesso numero riscritto si salva', async () => {
+    respond = fail
+    typeDraft('12')
+    confirm()
+    await sent(12)
+    await editorShows('5 confezioni')
+
+    respond = succeed
+    typeDraft('12')
+    confirm()
+    await sent(12, 12)
+    await cardShows(12)
+    await editorShows('12 confezioni')
+  })
+
+  it('chiudere la card senza toccare niente non ripete la scrittura', async () => {
+    respond = fail
+    increase()
+    await sent(6)
+    await editorShows('5 confezioni')
+    cleanup()
+    await act(async () => {})
+
+    expect(quantities()).toEqual([6])
+  })
+
+  it('«Modifica completa» senza toccare niente non ripete la scrittura, e il form riceve la quantità rimasta', async () => {
+    respond = fail
+    increase()
+    await sent(6)
+    await editorShows('5 confezioni')
+    openFullEdit()
+    await act(async () => {})
+
+    expect(onEdit.mock.calls).toEqual([[food]])
+    expect(quantities()).toEqual([6])
+  })
+
+  // Il numero appena fallito, riscritto prima di sapere che è fallito, conta come gli altri.
+  it.each(['13', '12'])('il testo in corso («%s») resta, e si salva', async (text) => {
+    const first = holdNext()
+    typeDraft('12')
+    confirm()
+    await sent(12)
+    typeDraft('1')
+    fireEvent.change(field(), { target: { value: text } })
+    await first.fail()
+    await cardShows(5)
+    expect((field() as HTMLInputElement).value).toBe(text)
+
+    respond = succeed
+    confirm()
+    await sent(12, Number(text))
+    await editorShows(`${text} confezioni`)
+  })
+
+  it('il testo in corso abbandonato con Esc lascia la quantità rimasta', async () => {
+    const first = holdNext()
+    typeDraft('12')
+    confirm()
+    await sent(12)
+    typeDraft('13')
+    await first.fail()
+    await cardShows(5)
+    fireEvent.keyDown(field(), { key: 'Escape' })
+    await editorShows('5 confezioni')
+    cleanup()
+    await act(async () => {})
+
+    expect(quantities()).toEqual([12])
+  })
+
+  it('il campo aperto senza scriverci mostra la quantità rimasta, e uscirne non ripete la scrittura', async () => {
+    const first = holdNext()
+    typeDraft('12')
+    confirm()
+    await sent(12)
+    openField()
+    await first.fail()
+    await cardShows(5)
+    expect((field() as HTMLInputElement).value).toBe('5')
+    fireEvent.blur(field())
+    await waitForAutoSave()
+
+    expect(quantities()).toEqual([12])
+  })
+
+  it('un «+» in sospeso resta, e si salva', async () => {
+    const first = holdNext()
+    increase()
+    await sent(6)
+    increase()
+    await first.fail()
+    // Subito, e non con un'attesa: dopo la pausa il salvataggio riporterebbe il 7 comunque.
+    expect(shown()).toBe('Quantità: 7 confezioni. Tocca per modificare')
+
+    respond = succeed
+    await sent(6, 7)
+    await cardShows(7)
+  })
+
+  it('un «+» e un «−» in sospeso, che tornano al numero fallito, lo salvano', async () => {
+    const first = holdNext()
+    increase()
+    await sent(6)
+    increase()
+    decrease()
+    await first.fail()
+    await cardShows(5)
+
+    respond = succeed
+    await sent(6, 6)
+    await editorShows('6 confezioni')
+  })
+
+  it('un «−» che torna alla quantità rimasta non scrive, e l\'editor segue gli altri dispositivi', async () => {
+    const first = holdNext()
+    increase()
+    await sent(6)
+    decrease()
+    await first.fail()
+    await waitForAutoSave()
+    act(() => {
+      queryClient.setQueryData(LIST, [{ ...food, quantity: 8 }])
+    })
+    await editorShows('8 confezioni')
+
+    expect(quantities()).toEqual([6])
+  })
+
+  it('«−» dopo un «+» già salvato salva il ritorno alla quantità di partenza', async () => {
+    increase()
+    await sent(6)
+    await cardShows(6)
+    decrease()
+
+    await sent(6, 5)
+    await editorShows('5 confezioni')
+  })
+
+  // La partenza era 5, ma nel database ora c'è 6: il 5 è una modifica come le altre.
+  it('tornare alla partenza dopo una scrittura riuscita e una fallita si salva', async () => {
+    increase()
+    await sent(6)
+    await cardShows(6)
+    const second = holdNext()
+    increase()
+    await sent(6, 7)
+    increase()
+    await second.fail()
+    await cardShows(6)
+
+    respond = succeed
+    decrease()
+    decrease()
+    decrease()
+    await sent(6, 7, 5)
+    await editorShows('5 confezioni')
+  })
+
+  it('dopo l\'errore la partenza è la quantità di adesso, non quella di prima', async () => {
+    respond = fail
+    increase()
+    await sent(6)
+    await editorShows('5 confezioni')
+    act(() => {
+      queryClient.setQueryData(LIST, [{ ...food, quantity: 8 }])
+    })
+    await editorShows('8 confezioni')
+    increase()
+    decrease()
+
+    respond = succeed
+    typeDraft('5')
+    confirm()
+    await sent(6, 5)
+  })
+
+  it('se riesce la prima scrittura e fallisce la seconda, l\'editor torna alla prima', async () => {
+    const first = holdNext()
+    increase()
+    await sent(6)
+    increase()
+    await cardShows(7)
+    const second = holdNext() // la seconda parte appena finisce la prima
+    await first.ok()
+    await sent(6, 7)
+    await second.fail()
+    await cardShows(6)
+    await editorShows('6 confezioni')
+    openFullEdit()
+
+    expect(onEdit.mock.calls.map(([updated]) => updated.quantity)).toEqual([6])
+    expect(quantities()).toEqual([6, 7])
+  })
+
+  it('se fallisce la prima mentre la seconda è in coda, resta la seconda', async () => {
+    const first = holdNext()
+    increase()
+    await sent(6)
+    increase()
+    await cardShows(7)
+    respond = succeed
+    await first.fail()
+    await sent(6, 7)
+    await editorShows('7 confezioni')
+    openFullEdit()
+
+    expect(onEdit.mock.calls.map(([updated]) => updated.quantity)).toEqual([7])
+    expect(quantities()).toEqual([6, 7])
+  })
+
+  it('un alimento senza quantità torna a non averne', async () => {
+    cleanup()
+    openCard({ ...food, quantity: null })
+    respond = fail
+    increase()
+    await sent(1)
+    await editorShows('—')
+    openFullEdit()
+    await act(async () => {})
+
+    expect(onEdit.mock.calls).toEqual([[{ ...food, quantity: null }]])
+    expect(quantities()).toEqual([1])
+  })
+
+  it('offline la scrittura in attesa non conta come fallita', async () => {
+    onlineManager.setOnline(false)
+    increase()
+    await cardShows(6)
+    await editorShows('6 confezioni')
+    expect(writes).toEqual([])
+
+    respond = fail
+    act(() => onlineManager.setOnline(true))
+    await sent(6)
+    await editorShows('5 confezioni')
   })
 })
