@@ -315,6 +315,16 @@ describe('la riga del server con altre scritture in coda', () => {
     expect(cached('pane')?.quantity).toBe(7)
   })
 
+  it('con più modifiche in coda sullo stesso campo vale l\'ultima', async () => {
+    const setBread = (quantity: number) => (hooks: Hooks) => hooks.current.update.mutate({ id: 'pane', data: { quantity } })
+    await queueOffline(createBread, setBread(6), setBread(7), otherFood)
+
+    for (const n of [0, 1, 2]) {
+      await settle(n, 'ok')
+      expect(cached('pane')?.quantity).toBe(7)
+    }
+  })
+
   it('un alimento creato offline e poi eliminato non ricompare', async () => {
     await queueOffline(createBread, (hooks) => hooks.current.remove.mutate({ id: 'pane' }), otherFood)
 
