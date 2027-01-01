@@ -13,7 +13,8 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: appUrl,
-    trace: 'on-first-retry',
+    // Tiene la traccia di ogni tentativo fallito, anche se poi il test passa (#336).
+    trace: 'retain-on-failure',
   },
   webServer: {
     command: 'npm run dev -- --host 127.0.0.1',
