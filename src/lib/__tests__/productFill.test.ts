@@ -180,8 +180,39 @@ describe('l’attribuzione', () => {
     expect(hasProductData({ ...EMPTY, notes: MILK.notes }, MILK)).toBe(true)
   })
 
-  it('non serve se l’utente li ha cambiati tutti, o se non ne ha scritti nessuno', () => {
-    expect(hasProductData({ ...EMPTY, name: 'Mio' }, MILK)).toBe(false)
+  it('non serve se la ricerca non ha scritto niente', () => {
     expect(hasProductData(afterMilk, {})).toBe(false)
+  })
+
+  // Open Food Facts la chiede anche per ciò che deriva dai suoi dati, e non dice
+  // quanto un dato debba cambiare per non esserlo più: non si prova a misurarlo.
+  it.each([
+    ['com’era', 'Piselli finissimi 400 g', true],
+    ['allungato', 'Piselli finissimi 400 g surgelati', true],
+    ['accorciato', 'Piselli', true],
+    ['riscritto da zero', 'Mio', true],
+    ['svuotato', '', false],
+    ['con solo spazi', '   ', false],
+  ])('con il testo trovato %s', (_how, text, needed) => {
+    const found = 'Piselli finissimi 400 g'
+    expect(hasProductData({ ...EMPTY, name: text }, { name: found })).toBe(needed)
+    expect(hasProductData({ ...EMPTY, notes: text }, { notes: found })).toBe(needed)
+  })
+
+  it('non serve per un nome o delle note che la ricerca non ha riempito', () => {
+    const own = { ...EMPTY, name: 'Mio', notes: 'Mie' }
+    expect(hasProductData(own, { category_id: 'dairy' })).toBe(false)
+    expect(hasProductData({ ...own, notes: null }, { notes: 'Marca: Granarolo' })).toBe(false)
+  })
+
+  it.each([
+    ['la quantità', { quantity: 2 }],
+    ['l’unità', { quantity_unit: 'ml' as const }],
+    ['la categoria', { category_id: 'pantry' }],
+  ])('%s scelta dall’utente non è più un dato del prodotto', (_field, choice) => {
+    const { quantity, quantity_unit, category_id } = MILK
+    const written = 'category_id' in choice ? { category_id } : { quantity, quantity_unit }
+    expect(hasProductData({ ...EMPTY, ...written }, written)).toBe(true)
+    expect(hasProductData({ ...EMPTY, ...written, ...choice }, written)).toBe(false)
   })
 })
