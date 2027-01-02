@@ -213,6 +213,20 @@ describe('suggerimento dello swipe (#345)', () => {
     expect(isSeen()).toBe(seen)
   })
 
+  it('una card già aperta che diventa la prima resta aperta, e il suggerimento aspetta che si chiuda', async () => {
+    const view = render(deck(false))
+    swipe(150)
+    await wait(0)
+    view.rerender(deck(true))
+
+    expect(await offsetsDuring(4000)).toEqual([OPEN])
+    expect(isSeen()).toBe(false)
+
+    fireEvent.click(content())
+    await wait(2000)
+    expect(offset()).toBe(30)
+  })
+
   it('se a metà la card non è più la prima torna a posto', async () => {
     const view = render(deck())
     await wait(2100)

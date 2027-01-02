@@ -107,7 +107,7 @@ export function SwipeableCard({
 
   // Hint animato: mini-swipe verso destra sulla prima card (una volta sola).
   useEffect(() => {
-    if (!showHintAnimation || !isMobile || reduceMotion) return
+    if (!showHintAnimation || !isMobile || reduceMotion || isOpen) return
     if (localStorage.getItem(HINT_ANIMATION_KEY) === 'true') return
 
     let moving = false
@@ -142,7 +142,7 @@ export function SwipeableCard({
       setOffset(0)
       markSeen()
     }
-  }, [showHintAnimation, isMobile, reduceMotion])
+  }, [showHintAnimation, isMobile, reduceMotion, isOpen])
 
   const animateTo = (target: number, duration = OPEN_MS) => {
     setAnimMs(duration)
