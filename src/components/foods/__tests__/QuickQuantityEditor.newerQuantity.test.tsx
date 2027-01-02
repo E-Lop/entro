@@ -177,6 +177,16 @@ describe('dopo un salvataggio riuscito, la quantità cambia altrove', () => {
     expect(shown()).toBe(8)
   })
 
+  // Tornare al punto di partenza vuol dire non aver cambiato niente: vale l'altrui.
+  it('«+», cambia altrove, «−»: si vede quella, e non si scrive niente', async () => {
+    press('Aumenta quantità')
+    await changeElsewhere(8)
+    press('Diminuisci quantità')
+    expect(shown()).toBe(8)
+    await pause()
+    expect(written()).toEqual([6])
+  })
+
   it('una modifica in sospeso resta, e si salva', async () => {
     press('Aumenta quantità')
     await changeElsewhere(8)

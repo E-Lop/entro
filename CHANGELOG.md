@@ -8,7 +8,7 @@ e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 ## [1.25.13] - 2027-01-02
 
 ### Fixed
-- **Con la card aperta, la quantità segue ciò che cambia su un altro dispositivo** ([#348](https://github.com/E-Lop/entro/issues/348)). Dopo un tuo salvataggio l'editor restava fermo sul tuo numero finché non chiudevi la card: «+» e «−» partivano da lì, e la quantità scritta da un altro membro andava persa. Ciò che stai scrivendo, o che non è ancora salvato, resta tuo.
+- **Con la card aperta, la quantità segue ciò che cambia su un altro dispositivo** ([#348](https://github.com/E-Lop/entro/issues/348)). Dopo un tuo salvataggio l'editor restava fermo sul tuo numero finché non chiudevi la card: «+» e «−» partivano da lì, e la quantità scritta da un altro membro andava persa. Una modifica non ancora salvata resta tua, a meno che tu non torni al numero di partenza.
 
 ## [1.25.12] - 2027-01-02
 
@@ -1596,7 +1596,7 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.12...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.13...HEAD
 [1.25.13]: https://github.com/E-Lop/entro/compare/v1.25.12...v1.25.13
 [1.25.12]: https://github.com/E-Lop/entro/compare/v1.25.11...v1.25.12
 [1.25.11]: https://github.com/E-Lop/entro/compare/v1.25.10...v1.25.11
