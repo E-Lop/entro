@@ -35,7 +35,12 @@ import { foodsKeys, useCreateFood, useDeleteFood, useFoods, useUpdateFood, useUp
 
 type Variables = { id: string; data?: Partial<Food>; status?: Food['status'] }
 
-const food = (id: string, quantity = 5): Food => ({ id, name: id, quantity, status: 'active' }) as Food
+const food = (id: string, quantity = 5): Food =>
+  ({ id, name: id, quantity, status: 'active', updated_at: '2027-01-01T00:00:00+00:00' }) as Food
+
+/** Il trigger del database: ogni scrittura lascia un'ora più recente. */
+let clock = 0
+const touched = () => ({ updated_at: new Date(Date.UTC(2027, 0, 2) + ++clock * 1000).toISOString() })
 
 /** Le righe del database. */
 let rows: Food[]
@@ -46,13 +51,13 @@ let heldReads: (() => void)[] | null
 let queryClient: QueryClient
 
 const APPLY: Record<string, (variables: Variables) => void> = {
-  createFood: ({ id, data }) => { rows = [{ ...food(id), ...data }, ...rows] },
+  createFood: ({ id, data }) => { rows = [{ ...food(id), ...data, ...touched() }, ...rows] },
   updateFood: ({ id, data }) => {
     const saved = data?.image_url?.startsWith('pending://') ? { ...data, image_url: 'utente/foto.jpg' } : data
-    rows = rows.map((row) => (row.id === id ? { ...row, ...saved } : row))
+    rows = rows.map((row) => (row.id === id ? { ...row, ...saved, ...touched() } : row))
   },
   deleteFood: ({ id }) => { rows = rows.filter((row) => row.id !== id) },
-  updateFoodStatus: ({ id, status }) => { rows = rows.map((row) => (row.id === id ? { ...row, status: status! } : row)) },
+  updateFoodStatus: ({ id, status }) => { rows = rows.map((row) => (row.id === id ? { ...row, status: status!, ...touched() } : row)) },
 }
 
 function newClient() {
@@ -112,7 +117,7 @@ async function settle(n: number, outcome: 'ok' | 'fail') {
 
 /** Un altro membro della lista cambia una riga nel database. */
 const changeElsewhere = (id: string, changes: Partial<Food>) => {
-  rows = rows.map((row) => (row.id === id ? { ...row, ...changes } : row))
+  rows = rows.map((row) => (row.id === id ? { ...row, ...changes, ...touched() } : row))
 }
 
 const rereadList = () => queryClient.invalidateQueries({ queryKey: ['foods', 'list'] })
@@ -520,6 +525,59 @@ describe.each([['subito', 0], ['dopo', 10]] as const)('un altro membro cambia l\
     beforeFinalRead(() => { rows = rows.filter(({ id }) => id !== 'pane') })
     await settle(0, 'ok')
     expect(cached('pane')).toBeUndefined()
+  })
+})
+
+/**
+ * La rilettura parte con la scrittura ancora in viaggio, ma il server la esegue
+ * dopo averla salvata: la risposta contiene già la modifica, e ciò che un altro ha
+ * fatto subito dopo. Quale delle due righe è più recente lo dice `updated_at`.
+ */
+describe('rilettura partita durante il salvataggio, ed eseguita dopo', () => {
+  async function readAfter(hooks: Hooks, change: () => void) {
+    let answer = () => {}
+    const executed = new Promise<void>((resolve) => { answer = resolve })
+    getFoods.mockImplementationOnce(async () => {
+      await executed
+      return { foods: rows, error: null }
+    })
+    await setQuantity(hooks, 8, 'uova') // tiene la coda aperta
+    act(() => void rereadList())
+    await settle(0, 'ok')
+    change()
+    await act(async () => answer())
+    await pause()
+  }
+
+  it('la modifica di un altro, fatta dopo la mia, si vede', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    await readAfter(hooks, () => changeElsewhere('latte', { quantity: 20 }))
+    expect(cached()?.quantity).toBe(20)
+    expect(cached('uova')?.quantity).toBe(8)
+  })
+
+  it('e resta se poi la rilettura finale non riesce', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    await readAfter(hooks, () => changeElsewhere('latte', { quantity: 20 }))
+    getFoods.mockImplementation(async () => ({ foods: null, error: new Error('rete') }))
+    await settle(1, 'ok')
+    expect(cached()?.quantity).toBe(20)
+  })
+
+  it('un alimento che ho eliminato, e che un altro ha rimesso, si vede', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.remove.mutate({ id: 'latte' }))
+    await readAfter(hooks, () => { rows = [{ ...food('latte'), ...touched() }, ...rows] })
+    expect(cached()).toBeDefined()
+  })
+
+  it('senza modifiche degli altri resta la mia', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    await readAfter(hooks, () => {})
+    expect(cached()?.quantity).toBe(6)
   })
 })
 

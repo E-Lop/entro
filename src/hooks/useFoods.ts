@@ -170,6 +170,11 @@ function withWrites(queryKey: readonly unknown[], foods: Food[], writes: Mutatio
     // Nelle callback la scrittura è finita ma ancora `pending`: lo dice `settled`.
     const outcome = settled ?? (state.status === 'pending' ? undefined : { saved: state.data as Food | undefined })
     if (outcome && !outcome.saved) return list
+    // Salvata mentre la risposta era in viaggio: se la riga arrivata è più recente la
+    // contiene già, con sopra ciò che un altro ha fatto dopo.
+    const saved = outcome?.saved
+    const arrived = saved && list.find((food) => food.id === saved.id)
+    if (arrived && Date.parse(arrived.updated_at ?? '') > Date.parse(saved.updated_at ?? '')) return list
     if (removal) {
       const index = list.findIndex((food) => food.id === removal.id)
       const others = removal.positions.filter((position) => !isThisList(position))
