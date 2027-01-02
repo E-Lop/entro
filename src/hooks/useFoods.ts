@@ -37,7 +37,10 @@ const FOOD_WRITES_SCOPE = { id: 'food-writes' }
  */
 type FoodPatch = {
   id: string
+  /** Sono le variabili della mutazione: `mutationDefaults` ci scrive il percorso della foto caricata. */
   applied: Partial<Food>
+  /** I valori messi in lista all'inizio, che non cambiano. */
+  optimistic: Partial<Food>
   previous: [readonly unknown[], Partial<Food>][]
 }
 
@@ -60,7 +63,7 @@ function patchFood(queryClient: QueryClient, id: string, changes: Partial<Food>)
     previous.push([foodsKeys.detail(id), pick(detail, keys)])
     queryClient.setQueryData<Food>(foodsKeys.detail(id), { ...detail, ...changes })
   }
-  return { id, applied: changes, previous }
+  return { id, applied: changes, optimistic: { ...changes }, previous }
 }
 
 /**
@@ -215,21 +218,28 @@ function withWritesBehind(queryClient: QueryClient, saved: Food): Food | null {
 
 /**
  * Una scrittura è finita, e quelle dietro sullo stesso alimento ricordano come valore
- * di prima il suo, che era ottimistico. Qui prendono quello vero: `baseFor` lo dà per
- * ogni lista. Passa di scrittura in scrittura, perché ognuna lo fa quando finisce.
+ * di prima il suo, che era ottimistico. Campo per campo, la prima che la segue prende
+ * quello vero: `baseFor` lo dà per ogni lista. Alle altre lo passerà lei, quando finisce.
  */
 function handDownBase(
   queryClient: QueryClient,
   id: string,
   baseFor: (queryKey: readonly unknown[], remembered: Partial<Food>) => Partial<Food>,
 ) {
+  const taken = new Set<string>()
+  const rebase = (queryKey: readonly unknown[], remembered: Partial<Food>) => ({
+    ...remembered,
+    ...Object.fromEntries(Object.entries(baseFor(queryKey, remembered)).filter(([key]) => !taken.has(key))),
+  }) as Food
+
   for (const { state } of writesBehind(queryClient)) {
     const { patch, removal } = (state.context ?? {}) as WriteContext
     if (removal?.id === id) {
-      for (const position of removal.positions) position[2] = { ...position[2], ...baseFor(position[0], position[2]) }
+      for (const position of removal.positions) position[2] = rebase(position[0], position[2])
     }
     if (patch?.id === id) {
-      for (const entry of patch.previous) entry[1] = pick({ ...entry[1], ...baseFor(entry[0], entry[1]) } as Food, Object.keys(entry[1]))
+      for (const entry of patch.previous) entry[1] = pick(rebase(entry[0], entry[1]), Object.keys(entry[1]))
+      Object.keys(patch.applied).forEach((key) => taken.add(key))
     }
   }
 }
@@ -239,19 +249,18 @@ function handDownBase(
  * questa è riuscita, quello che c'era prima di lei se è fallita (#346).
  */
 function handDownOutcome(queryClient: QueryClient, saved: Food | undefined, { patch, optimisticFood }: WriteContext) {
-  if (patch) {
-    // Solo i campi che ha scritto: negli altri una rilettura può aver già portato ciò
-    // che un altro ha cambiato dopo.
-    const before = (queryKey: readonly unknown[]) =>
-      patch.previous.find(([key]) => hashKey(key) === hashKey(queryKey))?.[1] ?? {}
-    handDownBase(queryClient, patch.id, saved ? () => pick(saved, Object.keys(patch.applied)) : before)
-  }
-  if (optimisticFood && saved) {
-    // Per la stessa ragione, di una creazione solo i valori rimasti quelli ottimistici.
-    const isOptimistic = (key: string, remembered: Partial<Food>) =>
-      Object.is(remembered[key as keyof Food], optimisticFood[key as keyof Food])
+  const optimistic = patch?.optimistic ?? optimisticFood
+  if (saved && optimistic) {
+    // Solo dove il valore ricordato è ancora quello messo da questa scrittura: altrimenti
+    // una rilettura ha già portato ciò che un altro ha cambiato dopo.
+    const isStillOptimistic = (key: string, remembered: Partial<Food>) =>
+      Object.is(remembered[key as keyof Food], optimistic[key as keyof Food])
     handDownBase(queryClient, saved.id, (_queryKey, remembered) =>
-      pick(saved, Object.keys(saved).filter((key) => isOptimistic(key, remembered))))
+      pick(saved, Object.keys(optimistic).filter((key) => isStillOptimistic(key, remembered))))
+  }
+  if (patch && !saved) {
+    handDownBase(queryClient, patch.id, (queryKey) =>
+      patch.previous.find(([key]) => hashKey(key) === hashKey(queryKey))?.[1] ?? {})
   }
   if (optimisticFood && !saved) {
     // L'alimento non è mai esistito: la sua eliminazione, se fallisce, non ha niente da rimettere.

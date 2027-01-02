@@ -116,6 +116,8 @@ async function mount() {
   }
 }
 
+type Foods = Awaited<ReturnType<typeof mount>>
+
 /** Decide le scritture nell'ordine in cui arrivano al server, a partire dalla numero `from`. */
 async function settle(outcomes: ('ok' | 'fail')[], from = 0) {
   for (const [index, outcome] of outcomes.entries()) {
@@ -291,12 +293,14 @@ it.each([['fail', 5], ['ok', 6]] as const)('modifica (%s) ed eliminazione fallit
   expect(cached()?.quantity).toBe(quantity)
 })
 
-it('eliminazione fallita dopo la modifica di un altro alimento: torna com\'era', async () => {
+it.each(['ok', 'fail'] as const)('eliminazione fallita dopo la modifica (%s) di un altro alimento: torna com\'era', async (outcome) => {
+  const eggs = { ...food('uova'), quantity: 3 }
+  rows = [food('latte'), eggs]
   const foods = await mount()
   await foods.update({ quantity: 6 })
   await foods.remove('uova')
-  await settle(['ok', 'fail'])
-  expect(cached('uova')).toEqual(food('uova'))
+  await settle([outcome, 'fail'])
+  expect(cached('uova')).toEqual(eggs)
 })
 
 it('due liste in cache: ognuna torna al valore che aveva', async () => {
@@ -334,12 +338,27 @@ describe('ciò che un altro ha cambiato, ed è già arrivato, non si perde', () 
     expect(cached()).toMatchObject({ name: 'latte intero', quantity: 6 })
   })
 
-  it('con la risposta a una modifica di mezzo', async () => {
+  // La foto non caricata non parte: nella risposta c'è quella che il server aveva allora.
+  it.each([
+    ['modifica', (foods: Foods) => foods.update({ image_url: 'pending://b' })],
+    ['eliminazione', (foods: Foods) => foods.remove()],
+  ] as const)('sulla foto, se la prima modifica non ha potuto caricare la sua (poi %s)', async (_name, second) => {
+    const foods = await mount()
+    offline()
+    await foods.update({ image_url: BROKEN_PHOTO, quantity: 6 })
+    await second(foods)
+    online()
+    await rereadWith({ image_url: 'utente/di-un-altro.jpg' }, 'latte')
+    await settle(['ok', 'fail'])
+    expect(cached()).toMatchObject({ image_url: 'utente/di-un-altro.jpg', quantity: 6 })
+  })
+
+  it.each(['ok', 'fail'] as const)('con la risposta a una modifica di mezzo (la prima: %s)', async (first) => {
     const foods = await mount()
     await foods.update({ quantity: 6 })
     await foods.update({ name: 'latte fresco' })
     await foods.update({ notes: 'aperto' })
-    await settle(['ok'])
+    await settle([first])
     rows = rows.map((row) => ({ ...row, quantity: 9 }))
     await settle(['ok', 'fail'], 1)
     expect(cached()).toMatchObject({ name: 'latte fresco', quantity: 9, notes: null })
