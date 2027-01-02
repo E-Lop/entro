@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient, onlineManager, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, hashKey, onlineManager, type Mutation, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   getFoods,
@@ -121,18 +121,79 @@ function restoreRemovedFood(queryClient: QueryClient, removal: FoodRemoval | und
   }
 }
 
+/** Ciò che `onMutate` ricorda di una scrittura: cosa ha messo in lista prima della risposta. */
+type WriteContext = {
+  patch?: FoodPatch
+  removal?: FoodRemoval
+  optimisticFood?: Food
+  /** C'è da quando la scrittura è finita: la riga mandata dal server, o niente se è fallita. */
+  settled?: { saved: Food | undefined }
+}
+
 /**
- * Le scritture sugli alimenti ancora in coda dietro a quella che sta finendo.
- *
- * Si chiama dalle callback della mutazione, quando è ancora `pending`: la coda è
- * una sola e va in ordine, quindi quella che finisce è la prima. Contano anche le
- * scritture in pausa senza rete e quelle che aspettano il loro turno.
+ * Le scritture sugli alimenti in coda, nell'ordine in cui sono state fatte.
+ * Contano anche quelle in pausa senza rete e quelle che aspettano il loro turno.
  */
-function writesBehind(queryClient: QueryClient) {
+function queuedWrites(queryClient: QueryClient) {
   return queryClient
     .getMutationCache()
     .findAll({ status: 'pending', predicate: (mutation) => mutation.options.scope?.id === FOOD_WRITES_SCOPE.id })
-    .slice(1)
+}
+
+/**
+ * Le scritture in coda dietro a quella che sta finendo. Si chiama dalle sue
+ * callback, quando è ancora `pending`: la coda è una sola e va in ordine, quindi
+ * quella che finisce è la prima.
+ */
+function writesBehind(queryClient: QueryClient) {
+  return queuedWrites(queryClient).slice(1)
+}
+
+/** I campi che una modifica scrive davvero: `undefined` vuol dire «non toccare la colonna». */
+function definedFields(changes: Partial<Food>): Partial<Food> {
+  return Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<Food>
+}
+
+/**
+ * La lista `queryKey` arrivata dal server, con sopra le scritture che non contiene
+ * ancora: di quelle in coda ciò che ha scelto l'utente, di quelle riuscite nel
+ * frattempo ciò che ha salvato il server, di quelle fallite niente (#349).
+ *
+ * Una scrittura in coda ricorda il valore a cui tornare se fallisce. Da qui in poi
+ * è quello appena arrivato, che può averlo cambiato un altro membro.
+ */
+function withWrites(queryKey: readonly unknown[], foods: Food[], writes: Mutation[]): Food[] {
+  const isThisList = ([key]: readonly [readonly unknown[], ...unknown[]]) => hashKey(key) === hashKey(queryKey)
+
+  return writes.reduce((list, { state }) => {
+    const { patch, removal, optimisticFood, settled } = (state.context ?? {}) as WriteContext
+    // Nelle callback la scrittura è finita ma ancora `pending`: lo dice `settled`.
+    const outcome = settled ?? (state.status === 'pending' ? undefined : { saved: state.data as Food | undefined })
+    if (outcome && !outcome.saved) return list
+    // Salvata mentre la risposta era in viaggio: se la riga arrivata è più recente la
+    // contiene già, con sopra ciò che un altro ha fatto dopo.
+    const saved = outcome?.saved
+    const arrived = saved && list.find((food) => food.id === saved.id)
+    if (arrived && Date.parse(arrived.updated_at ?? '') > Date.parse(saved.updated_at ?? '')) return list
+    if (removal) {
+      const index = list.findIndex((food) => food.id === removal.id)
+      const others = removal.positions.filter((position) => !isThisList(position))
+      removal.positions = index < 0 ? others : [...others, [queryKey, index, list[index], list[index + 1]?.id]]
+      return list.filter((food) => food.id !== removal.id)
+    }
+    if (patch) {
+      const keys = Object.keys(patch.applied)
+      const changes = outcome?.saved ? pick(outcome.saved, keys) : definedFields(patch.applied)
+      return list.map((food) => {
+        if (food.id !== patch.id) return food
+        patch.previous = [...patch.previous.filter((entry) => !isThisList(entry)), [queryKey, pick(food, keys)]]
+        return { ...food, ...changes }
+      })
+    }
+    // Una creazione. Fatta con la rete presente non ha una card finché non riesce (#248).
+    const created = outcome?.saved ?? optimisticFood
+    return created && !list.some((food) => food.id === created.id) ? [created, ...list] : list
+  }, foods)
 }
 
 /**
@@ -142,11 +203,36 @@ function writesBehind(queryClient: QueryClient) {
 function withWritesBehind(queryClient: QueryClient, saved: Food): Food | null {
   let food = saved
   for (const { state } of writesBehind(queryClient)) {
-    const context = state.context as { patch?: FoodPatch; removal?: FoodRemoval } | undefined
+    const context = state.context as WriteContext | undefined
     if (context?.removal?.id === saved.id) return null
     if (context?.patch?.id === saved.id) food = { ...food, ...context.patch.applied }
   }
   return food
+}
+
+/**
+ * Una modifica fallita non è mai stata salvata, ma la scrittura dietro di lei sullo
+ * stesso alimento la ricorda come valore di prima. Campo per campo, la prima che la
+ * segue prende il valore a cui è tornata questa.
+ */
+function handDownPrevious(queryClient: QueryClient, patch: FoodPatch) {
+  for (const [queryKey, previous] of patch.previous) {
+    const isThisList = ([key]: readonly [readonly unknown[], ...unknown[]]) => hashKey(key) === hashKey(queryKey)
+    let left: Partial<Food> = previous
+    for (const { state } of writesBehind(queryClient)) {
+      const { patch: next, removal } = (state.context ?? {}) as WriteContext
+      if (removal?.id === patch.id) {
+        const position = removal.positions.find(isThisList)
+        if (position) position[2] = { ...position[2], ...left }
+        break
+      }
+      if (next?.id !== patch.id) continue
+      const isCovered = ([key]: [string, unknown]) => key in next.applied
+      const entry = next.previous.find(isThisList)
+      if (entry) entry[1] = { ...entry[1], ...Object.fromEntries(Object.entries(left).filter(isCovered)) }
+      left = Object.fromEntries(Object.entries(left).filter((field) => !isCovered(field)))
+    }
+  }
 }
 
 /**
@@ -157,7 +243,9 @@ function withWritesBehind(queryClient: QueryClient, saved: Food): Food | null {
  *
  * L'ultima rilegge tutti i dettagli, perché le altre hanno saltato il loro.
  */
-function settleFoodWrite(queryClient: QueryClient, saved: Food | undefined) {
+function settleFoodWrite(queryClient: QueryClient, saved: Food | undefined, context: WriteContext | undefined) {
+  if (context) context.settled = { saved }
+  if (!saved && context?.patch) handDownPrevious(queryClient, context.patch)
   if (writesBehind(queryClient).length === 0) {
     queryClient.invalidateQueries({ queryKey: foodsKeys.all })
     return
@@ -208,14 +296,30 @@ export function useCategories() {
 
 /**
  * Fetch all foods for current user with optional filters
+ *
+ * La lista si rilegge per molte ragioni, anche con una scrittura in viaggio:
+ * ritorno sull'app, Realtime, ritorno della rete, «Riprova». Le scritture si
+ * rimettono sopra qui, dove arriva ogni risposta. Contano anche quelle finite
+ * mentre la risposta era in viaggio, perché può essere partita prima.
  */
 export function useFoods(filters?: FilterParams) {
+  const queryClient = useQueryClient()
+
   return useQuery({
     queryKey: foodsKeys.list(filters),
-    queryFn: async () => {
+    queryFn: async (context) => {
+      // Contano le scritture in coda adesso. Una già finita è nella risposta, che può
+      // contenere anche ciò che un altro ha fatto dopo: è il caso della rilettura
+      // finale. Una che comincia più tardi annulla questa lettura.
+      const writes = queuedWrites(queryClient).filter(({ state }) => !(state.context as WriteContext | undefined)?.settled)
       const { foods, error } = await getFoods(filters)
       if (error) throw error
-      return foods
+      // Annullata, o superata da una rilettura più nuova: React Query la scarta, ma
+      // `withWrites` cambierebbe lo stesso il valore a cui tornano le scritture in coda.
+      // Il `signal` si legge solo qui: letto prima della risposta, lasciando la pagina
+      // React Query annullerebbe la lettura invece di tenerne il risultato.
+      if (context.signal.aborted) return foods
+      return withWrites(context.queryKey, foods, writes)
     },
   })
 }
@@ -242,7 +346,7 @@ export function useCreateFood() {
       // dietro al dialogo e sparisce se la scrittura fallisce non direbbe
       // niente di vero. La card serve offline, dove la scrittura va in pausa
       // ed è la sola traccia di ciò che l'utente ha inserito.
-      if (onlineManager.isOnline()) return
+      if (onlineManager.isOnline()) return {}
 
       const optimisticFood: Food = {
         id: variables.id,
@@ -295,7 +399,7 @@ export function useCreateFood() {
       )
       reportWriteError(error.message || 'Errore nella creazione dell\'alimento')
     },
-    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
+    onSettled: (saved: Food | undefined, _error, _variables, context) => settleFoodWrite(queryClient, saved, context),
   })
 }
 
@@ -321,7 +425,7 @@ export function useUpdateFood() {
       revertFoodPatch(queryClient, context?.patch)
       reportWriteError(error.message || 'Errore nell\'aggiornamento dell\'alimento')
     },
-    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
+    onSettled: (saved: Food | undefined, _error, _variables, context) => settleFoodWrite(queryClient, saved, context),
   })
 }
 
@@ -346,7 +450,7 @@ export function useDeleteFood() {
       reportWriteError(error.message || 'Errore nell\'eliminazione dell\'alimento')
     },
     onSuccess: () => onlineToast('Alimento eliminato con successo'),
-    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
+    onSettled: (saved: Food | undefined, _error, _variables, context) => settleFoodWrite(queryClient, saved, context),
   })
 }
 
@@ -377,6 +481,6 @@ export function useUpdateFoodStatus() {
       revertFoodPatch(queryClient, context?.patch)
       reportWriteError(error.message || 'Errore nell\'aggiornamento dello stato')
     },
-    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
+    onSettled: (saved: Food | undefined, _error, _variables, context) => settleFoodWrite(queryClient, saved, context),
   })
 }

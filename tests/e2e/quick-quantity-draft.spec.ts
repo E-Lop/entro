@@ -212,3 +212,46 @@ test('riaprendo la card con due salvataggi in viaggio, il form ha l’ultima qua
   await expect.poll(storedFood, { timeout: 5_000 }).toEqual({ quantity: START + 2, notes: 'Aperto oggi' })
   await expect.poll(() => reads).toBeGreaterThan(0)
 })
+
+/**
+ * La lista si rilegge anche quando un altro membro cambia qualcosa. Con un
+ * salvataggio in viaggio la rilettura riportava la quantità di prima, e salvando
+ * il form quella tornava nel database (#349). Qui Realtime è acceso.
+ */
+test('una rilettura da Realtime con un salvataggio in viaggio non riporta la quantità vecchia', async ({ page }) => {
+  const release: (() => void)[] = []
+  await page.route('**/rest/v1/foods?id=*', async (route) => {
+    if (route.request().method() === 'PATCH' && !release.length) await new Promise<void>((resolve) => release.push(resolve))
+    await route.continue()
+  })
+
+  await page.getByRole('button', { name: 'Aumenta quantità' }).tap()
+  await swipe(card(page, TARGET), -150)
+  await expect(fullEdit(page)).toHaveCount(0)
+  await expect.poll(() => release.length).toBe(1)
+
+  // Un cambiamento fatto altrove arriva in lista: la rilettura c'è stata. Si
+  // ripete perché il canale può non essere ancora collegato.
+  let elsewhere = 20
+  await expect(async () => {
+    elsewhere++
+    const { error } = await adminClient.from('foods').update({ quantity: elsewhere }).eq('user_id', userId).eq('name', OTHER)
+    expect(error).toBeNull()
+    await expect(page.getByText(`(${elsewhere} confezioni)`)).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
+  expect((await storedFood()).quantity).toBe(START)
+  await expect(page.getByText(`(${START + 1} confezioni)`)).toBeVisible()
+
+  await swipe(card(page, TARGET), 200)
+  await fullEdit(page).tap()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('input[name="quantity"]')).toHaveValue(String(START + 1))
+
+  release[0]()
+  await expectStoredQuantity(START + 1)
+  await dialog.locator('[aria-controls="section-details"]').tap()
+  await dialog.getByLabel('Note').fill('Aperto oggi')
+  await dialog.getByRole('button', { name: 'Salva modifiche' }).tap()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(storedFood, { timeout: 5_000 }).toEqual({ quantity: START + 1, notes: 'Aperto oggi' })
+})
