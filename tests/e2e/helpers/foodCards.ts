@@ -77,18 +77,16 @@ export async function swipe(target: Locator, distance: number) {
 
 /**
  * Un dito che scorre la pagina davvero, con gli eventi di tocco del browser.
- * `distance` positiva porta verso il basso. Il dito parte da `start`, o dal centro
- * dello schermo. Il comando è di Chromium; quello che fa
+ * `distance` positiva porta verso il basso. Il comando è di Chromium; quello che fa
  * tutto il gesto da solo, `Input.synthesizeScrollGesture`, su Linux non muove la pagina.
  */
-export async function scrollWithFinger(page: Page, distance: number, start?: Locator) {
+export async function scrollWithFinger(page: Page, distance: number) {
   const { width, height } = page.viewportSize()!
-  const box = start ? (await start.boundingBox())! : { x: 0, y: 0, width, height }
   const client = await page.context().newCDPSession(page)
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', moved = 0) =>
     client.send('Input.dispatchTouchEvent', {
       type,
-      touchPoints: type === 'touchEnd' ? [] : [{ x: box.x + box.width / 2, y: box.y + box.height / 2 - moved }],
+      touchPoints: type === 'touchEnd' ? [] : [{ x: width / 2, y: height / 2 - moved }],
     })
   const before = await page.evaluate(() => scrollY)
   await touch('touchStart')
