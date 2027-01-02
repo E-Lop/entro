@@ -60,10 +60,19 @@ function isStillWritten(
   return field !== 'quantity' || written.quantity_unit === current.quantity_unit
 }
 
-/** Se nel form resta almeno un dato del prodotto, cioè se serve l'attribuzione. */
+/**
+ * Se nel form resta almeno un dato del prodotto, cioè se serve l'attribuzione.
+ *
+ * Nome e note contano finché non sono vuoti, anche modificati: Open Food Facts la
+ * chiede anche per le opere derivate. Una quantità o una categoria diversa da quella
+ * trovata è invece una scelta dell'utente.
+ */
 export function hasProductData(current: FillValues, written: Partial<FillValues>): boolean {
-  return (['name', 'category_id', 'quantity', 'notes'] as const).some((field) =>
-    isStillWritten(field, current, written)
+  return (
+    (['name', 'notes'] as const).some(
+      (field) => written[field] !== undefined && !isBlank(current[field])
+    ) ||
+    (['category_id', 'quantity'] as const).some((field) => isStillWritten(field, current, written))
   )
 }
 

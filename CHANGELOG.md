@@ -5,6 +5,11 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.15] - 2027-01-02
+
+### Changed
+- **«Dati da Open Food Facts» resta anche se modifichi il nome o le note trovati** ([entro-mobile#415](https://github.com/E-Lop/entro-mobile/issues/415), gemella nell'app nativa). La riga spariva appena nessun campo aveva più il valore esatto della ricerca: «Piselli» diventava «Piselli surgelati» e l'attribuzione non c'era più. Le condizioni di Open Food Facts la chiedono anche per le opere derivate, quindi ora un nome o delle note trovati contano finché non li svuoti. Per quantità e categoria non cambia niente.
+
 ## [1.25.14] - 2027-01-02
 
 ### Fixed
@@ -1601,7 +1606,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.14...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.15...HEAD
+[1.25.15]: https://github.com/E-Lop/entro/compare/v1.25.14...v1.25.15
 [1.25.14]: https://github.com/E-Lop/entro/compare/v1.25.13...v1.25.14
 [1.25.13]: https://github.com/E-Lop/entro/compare/v1.25.12...v1.25.13
 [1.25.12]: https://github.com/E-Lop/entro/compare/v1.25.11...v1.25.12

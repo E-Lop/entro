@@ -403,6 +403,8 @@ describe('FoodForm — cosa scrive una scansione', () => {
     expect(attribution()!.closest('[role=status]')).toHaveTextContent('Dati da Open Food Facts. Controllali prima di salvare.')
     expect(attribution()).toHaveAttribute('href', 'https://world.openfoodfacts.org')
     await user.type(field.name(), ' surgelati')
+    expect(attribution()).not.toBeNull()
+    await user.clear(field.name())
     expect(attribution()).toBeNull()
   })
 
