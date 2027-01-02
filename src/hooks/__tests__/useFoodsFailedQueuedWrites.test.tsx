@@ -44,15 +44,24 @@ let queryClient: QueryClient
 
 const APPLY: Record<string, (variables: Variables) => void> = {
   createFood: ({ id, data }) => { rows = [{ ...food(id), ...data }, ...rows] },
-  updateFood: ({ id, data }) => { rows = rows.map((row) => (row.id === id ? { ...row, ...data } : row)) },
+  updateFood: ({ id, data }) => {
+    const sent = JSON.parse(JSON.stringify(data)) // `undefined` non parte
+    rows = rows.map((row) => (row.id === id ? { ...row, ...sent } : row))
+  },
   deleteFood: ({ id }) => { rows = rows.filter((row) => row.id !== id) },
   updateFoodStatus: ({ id, status }) => { rows = rows.map((row) => (row.id === id ? { ...row, status: status! } : row)) },
 }
 
-/** Come `mutationDefaults`: la foto si carica prima della scrittura, e il suo percorso va nelle stesse variabili. */
+/**
+ * Come `mutationDefaults`: la foto si carica prima della scrittura, e il suo percorso va
+ * nelle stesse variabili. Se il caricamento non riesce la colonna non si tocca.
+ */
 function uploadPhoto({ data }: Variables) {
-  if (data?.image_url?.startsWith('pending://')) data.image_url = data.image_url.replace('pending://', 'utente/')
+  if (!data?.image_url?.startsWith('pending://')) return
+  if (data.image_url === BROKEN_PHOTO) data.image_url = undefined
+  else data.image_url = data.image_url.replace('pending://', 'utente/')
 }
+const BROKEN_PHOTO = 'pending://rotta'
 
 beforeEach(() => {
   onlineManager.setOnline(true)
@@ -204,6 +213,16 @@ describe('foto cambiata offline', () => {
     expect(cached()?.image_url).toBe('utente/prima.jpg')
   })
 
+  it('due volte, la prima non caricata e la seconda fallita: resta la foto che il server ha', async () => {
+    const foods = await mount()
+    offline()
+    await foods.update({ image_url: BROKEN_PHOTO, quantity: 6 })
+    await foods.update({ image_url: 'pending://b' })
+    online()
+    await settle(['ok', 'fail'])
+    expect(cached()).toMatchObject({ image_url: 'utente/prima.jpg', quantity: 6 })
+  })
+
   // Il riferimento `pending://` indica una foto che, una volta caricata, sul telefono non c'è più.
   it('una volta, caricata ma non salvata: torna la foto di partenza', async () => {
     const foods = await mount()
@@ -278,6 +297,17 @@ it('eliminazione fallita dopo la modifica di un altro alimento: torna com\'era',
   await foods.remove('uova')
   await settle(['ok', 'fail'])
   expect(cached('uova')).toEqual(food('uova'))
+})
+
+it('due liste in cache: ognuna torna al valore che aveva', async () => {
+  const foods = await mount()
+  const other = foodsKeys.list({ search: 'latte' })
+  queryClient.setQueryData(other, [{ ...food('latte'), quantity: 3 }])
+  await foods.update({ quantity: 6 })
+  await foods.update({ quantity: 7 })
+  await settle(['fail', 'fail'])
+  expect(cached()?.quantity).toBe(5)
+  expect(queryClient.getQueryData<Food[]>(other)![0].quantity).toBe(3)
 })
 
 /**
