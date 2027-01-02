@@ -255,3 +255,46 @@ test('una rilettura da Realtime con un salvataggio in viaggio non riporta la qua
   await expect(dialog).toHaveCount(0)
   await expect.poll(storedFood, { timeout: 5_000 }).toEqual({ quantity: START + 1, notes: 'Aperto oggi' })
 })
+
+/**
+ * La seconda modifica ricordava come valore di prima quello della prima, mai salvato:
+ * fallite tutte e due, la card restava lì, e riscrivere quel numero non faceva partire
+ * niente (#346). La rilettura non risponde, altrimenti correggerebbe tutto lei.
+ */
+test('rifiutate due modifiche di fila, la card torna alla quantità del database', async ({ page }) => {
+  const release: (() => void)[] = []
+  await page.route('**/rest/v1/foods?*', async (route) => {
+    const method = route.request().method()
+    if (method === 'GET') return // resta senza risposta
+    if (method !== 'PATCH' || release.length === 2) return route.continue()
+    await new Promise<void>((resolve) => release.push(resolve))
+    await route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"x","code":"XX000"}' })
+  })
+  const editor = (quantity: number) =>
+    page.getByRole('button', { name: `Quantità: ${quantity} confezioni. Tocca per modificare` })
+
+  const inList = (quantity: number) => expect(page.getByText(`(${quantity} confezioni)`)).toBeVisible()
+
+  const plus = page.getByRole('button', { name: 'Aumenta quantità' })
+  await plus.tap()
+  await expect.poll(() => release.length).toBe(1)
+  await plus.tap()
+  // Chiudere la card mette in coda la seconda senza aspettare la pausa dell'editor.
+  await swipe(card(page, TARGET), -150)
+  await expect(fullEdit(page)).toHaveCount(0)
+  await inList(START + 2)
+
+  release[0]()
+  await expect.poll(() => release.length).toBe(2)
+  await inList(START + 2)
+  release[1]()
+  await expect(page.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(2)
+  await swipe(card(page, TARGET), 200)
+  await expect(editor(START)).toBeVisible()
+  expect((await storedFood()).quantity).toBe(START)
+
+  await typeDraft(page, String(START + 1))
+  await page.keyboard.press('Enter')
+  await expectStoredQuantity(START + 1)
+  await expect(editor(START + 1)).toBeVisible()
+})

@@ -5,6 +5,11 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.12] - 2027-01-02
+
+### Fixed
+- **Se più modifiche in fila allo stesso alimento non si salvano, la lista torna a ciò che il server ha davvero** ([#346](https://github.com/E-Lop/entro/issues/346)). Con il server irraggiungibile poteva restare un valore mai salvato finché la lista non si rileggeva: la foto cambiata offline lasciava un riferimento a un'immagine che sul telefono non c'è più, e un alimento creato ed eliminato offline ricompariva. Scrivendo due volte la stessa quantità, se falliva la prima spariva anche la seconda, ancora da salvare.
+
 ## [1.25.11] - 2027-01-02
 
 ### Security
@@ -1586,7 +1591,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.11...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.12...HEAD
+[1.25.12]: https://github.com/E-Lop/entro/compare/v1.25.11...v1.25.12
 [1.25.11]: https://github.com/E-Lop/entro/compare/v1.25.10...v1.25.11
 [1.25.10]: https://github.com/E-Lop/entro/compare/v1.25.9...v1.25.10
 [1.25.9]: https://github.com/E-Lop/entro/compare/v1.25.8...v1.25.9
