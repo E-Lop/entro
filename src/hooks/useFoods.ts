@@ -37,7 +37,10 @@ const FOOD_WRITES_SCOPE = { id: 'food-writes' }
  */
 type FoodPatch = {
   id: string
+  /** Sono le variabili della mutazione: `mutationDefaults` ci scrive il percorso della foto caricata. */
   applied: Partial<Food>
+  /** I valori messi in lista all'inizio, che non cambiano. */
+  optimistic: Partial<Food>
   previous: [readonly unknown[], Partial<Food>][]
 }
 
@@ -60,25 +63,28 @@ function patchFood(queryClient: QueryClient, id: string, changes: Partial<Food>)
     previous.push([foodsKeys.detail(id), pick(detail, keys)])
     queryClient.setQueryData<Food>(foodsKeys.detail(id), { ...detail, ...changes })
   }
-  return { id, applied: changes, previous }
+  return { id, applied: changes, optimistic: { ...changes }, previous }
 }
 
 /**
  * Annulla una modifica fallita, un campo alla volta: il valore di prima torna
- * solo se il campo ha ancora quello scritto da questa mutazione. Così non si
+ * solo se nessuna scrittura in coda ha riscritto il campo. Così non si
  * cancella una mutazione successiva sullo stesso alimento, né su un altro
  * (#141): prima si rimetteva una fotografia di tutte le liste.
+ *
+ * Il valore in lista non basta a dirlo (#346): la scrittura dietro può aver messo
+ * lo stesso, e `mutationDefaults` cambia `applied` quando carica una foto.
  */
 function revertFoodPatch(queryClient: QueryClient, patch: FoodPatch | undefined) {
   if (!patch) return
-  const revert = (food: Food, previous: Partial<Food>): Food => {
-    const out = { ...food }
-    for (const [key, value] of Object.entries(previous)) {
-      const k = key as keyof Food
-      if (Object.is(food[k], patch.applied[k])) (out as Record<string, unknown>)[k] = value
-    }
-    return out
-  }
+  const rewritten = writesBehind(queryClient).flatMap(({ state }) => {
+    const behind = (state.context as WriteContext | undefined)?.patch
+    return behind?.id === patch.id ? Object.keys(behind.applied) : []
+  })
+  const revert = (food: Food, previous: Partial<Food>): Food => ({
+    ...food,
+    ...Object.fromEntries(Object.entries(previous).filter(([key]) => !rewritten.includes(key))),
+  })
   for (const [queryKey, previous] of patch.previous) {
     const data = queryClient.getQueryData<Food[] | Food>(queryKey)
     if (Array.isArray(data)) {
@@ -211,26 +217,56 @@ function withWritesBehind(queryClient: QueryClient, saved: Food): Food | null {
 }
 
 /**
- * Una modifica fallita non è mai stata salvata, ma la scrittura dietro di lei sullo
- * stesso alimento la ricorda come valore di prima. Campo per campo, la prima che la
- * segue prende il valore a cui è tornata questa.
+ * Una scrittura è finita, e quelle dietro sullo stesso alimento ricordano come valore
+ * di prima il suo, che era ottimistico. Campo per campo, la prima che la segue prende
+ * quello vero: `baseFor` lo dà per ogni lista. Alle altre lo passerà lei, quando finisce.
  */
-function handDownPrevious(queryClient: QueryClient, patch: FoodPatch) {
-  for (const [queryKey, previous] of patch.previous) {
-    const isThisList = ([key]: readonly [readonly unknown[], ...unknown[]]) => hashKey(key) === hashKey(queryKey)
-    let left: Partial<Food> = previous
+function handDownBase(
+  queryClient: QueryClient,
+  id: string,
+  baseFor: (queryKey: readonly unknown[], remembered: Partial<Food>) => Partial<Food>,
+) {
+  const taken = new Set<string>()
+  const rebase = (queryKey: readonly unknown[], remembered: Partial<Food>) => ({
+    ...remembered,
+    ...Object.fromEntries(Object.entries(baseFor(queryKey, remembered)).filter(([key]) => !taken.has(key))),
+  }) as Food
+
+  for (const { state } of writesBehind(queryClient)) {
+    const { patch, removal } = (state.context ?? {}) as WriteContext
+    if (removal?.id === id) {
+      for (const position of removal.positions) position[2] = rebase(position[0], position[2])
+    }
+    if (patch?.id === id) {
+      for (const entry of patch.previous) entry[1] = pick(rebase(entry[0], entry[1]), Object.keys(entry[1]))
+      Object.keys(patch.applied).forEach((key) => taken.add(key))
+    }
+  }
+}
+
+/**
+ * Passa alle scritture dietro il valore a cui tornare: quello salvato dal server se
+ * questa è riuscita, quello che c'era prima di lei se è fallita (#346).
+ */
+function handDownOutcome(queryClient: QueryClient, saved: Food | undefined, { patch, optimisticFood }: WriteContext) {
+  const optimistic = patch?.optimistic ?? optimisticFood
+  if (saved && optimistic) {
+    // Solo dove il valore ricordato è ancora quello messo da questa scrittura: altrimenti
+    // una rilettura ha già portato ciò che un altro ha cambiato dopo.
+    const isStillOptimistic = (key: string, remembered: Partial<Food>) =>
+      Object.is(remembered[key as keyof Food], optimistic[key as keyof Food])
+    handDownBase(queryClient, saved.id, (_queryKey, remembered) =>
+      pick(saved, Object.keys(optimistic).filter((key) => isStillOptimistic(key, remembered))))
+  }
+  if (patch && !saved) {
+    handDownBase(queryClient, patch.id, (queryKey) =>
+      patch.previous.find(([key]) => hashKey(key) === hashKey(queryKey))?.[1] ?? {})
+  }
+  if (optimisticFood && !saved) {
+    // L'alimento non è mai esistito: la sua eliminazione, se fallisce, non ha niente da rimettere.
     for (const { state } of writesBehind(queryClient)) {
-      const { patch: next, removal } = (state.context ?? {}) as WriteContext
-      if (removal?.id === patch.id) {
-        const position = removal.positions.find(isThisList)
-        if (position) position[2] = { ...position[2], ...left }
-        break
-      }
-      if (next?.id !== patch.id) continue
-      const isCovered = ([key]: [string, unknown]) => key in next.applied
-      const entry = next.previous.find(isThisList)
-      if (entry) entry[1] = { ...entry[1], ...Object.fromEntries(Object.entries(left).filter(isCovered)) }
-      left = Object.fromEntries(Object.entries(left).filter((field) => !isCovered(field)))
+      const { removal } = (state.context ?? {}) as WriteContext
+      if (removal?.id === optimisticFood.id) removal.positions = []
     }
   }
 }
@@ -244,8 +280,10 @@ function handDownPrevious(queryClient: QueryClient, patch: FoodPatch) {
  * L'ultima rilegge tutti i dettagli, perché le altre hanno saltato il loro.
  */
 function settleFoodWrite(queryClient: QueryClient, saved: Food | undefined, context: WriteContext | undefined) {
-  if (context) context.settled = { saved }
-  if (!saved && context?.patch) handDownPrevious(queryClient, context.patch)
+  if (context) {
+    context.settled = { saved }
+    handDownOutcome(queryClient, saved, context)
+  }
   if (writesBehind(queryClient).length === 0) {
     queryClient.invalidateQueries({ queryKey: foodsKeys.all })
     return
