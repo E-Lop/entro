@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient, onlineManager, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, onlineManager, type Mutation, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   getFoods,
@@ -121,18 +121,54 @@ function restoreRemovedFood(queryClient: QueryClient, removal: FoodRemoval | und
   }
 }
 
+/** Ciò che `onMutate` ricorda di una scrittura: cosa ha messo in lista prima della risposta. */
+type WriteContext = {
+  patch?: FoodPatch
+  removal?: FoodRemoval
+  optimisticFood?: Food
+  /** C'è da quando la scrittura è finita: la riga mandata dal server, o niente se è fallita. */
+  settled?: { saved: Food | undefined }
+}
+
 /**
- * Le scritture sugli alimenti ancora in coda dietro a quella che sta finendo.
- *
- * Si chiama dalle callback della mutazione, quando è ancora `pending`: la coda è
- * una sola e va in ordine, quindi quella che finisce è la prima. Contano anche le
- * scritture in pausa senza rete e quelle che aspettano il loro turno.
+ * Le scritture sugli alimenti in coda, nell'ordine in cui sono state fatte.
+ * Contano anche quelle in pausa senza rete e quelle che aspettano il loro turno.
  */
-function writesBehind(queryClient: QueryClient) {
+function queuedWrites(queryClient: QueryClient) {
   return queryClient
     .getMutationCache()
     .findAll({ status: 'pending', predicate: (mutation) => mutation.options.scope?.id === FOOD_WRITES_SCOPE.id })
-    .slice(1)
+}
+
+/**
+ * Le scritture in coda dietro a quella che sta finendo. Si chiama dalle sue
+ * callback, quando è ancora `pending`: la coda è una sola e va in ordine, quindi
+ * quella che finisce è la prima.
+ */
+function writesBehind(queryClient: QueryClient) {
+  return queuedWrites(queryClient).slice(1)
+}
+
+/**
+ * La lista arrivata dal server, con sopra le scritture che non contiene ancora:
+ * di quelle in coda ciò che ha scelto l'utente, di quelle riuscite nel frattempo
+ * ciò che ha salvato il server, di quelle fallite niente (#349).
+ */
+function withWrites(foods: Food[], writes: Mutation[]): Food[] {
+  return writes.reduce((list, { state }) => {
+    const { patch, removal, optimisticFood, settled } = (state.context ?? {}) as WriteContext
+    // Nelle callback la scrittura è finita ma ancora `pending`: lo dice `settled`.
+    const outcome = settled ?? (state.status === 'pending' ? undefined : { saved: state.data as Food | undefined })
+    if (outcome && !outcome.saved) return list
+    if (removal) return list.filter((food) => food.id !== removal.id)
+    if (patch) {
+      const changes = outcome?.saved ? pick(outcome.saved, Object.keys(patch.applied)) : patch.applied
+      return list.map((food) => (food.id === patch.id ? { ...food, ...changes } : food))
+    }
+    // Una creazione. Fatta con la rete presente non ha una card finché non riesce (#248).
+    const created = outcome?.saved ?? optimisticFood
+    return created && !list.some((food) => food.id === created.id) ? [created, ...list] : list
+  }, foods)
 }
 
 /**
@@ -142,7 +178,7 @@ function writesBehind(queryClient: QueryClient) {
 function withWritesBehind(queryClient: QueryClient, saved: Food): Food | null {
   let food = saved
   for (const { state } of writesBehind(queryClient)) {
-    const context = state.context as { patch?: FoodPatch; removal?: FoodRemoval } | undefined
+    const context = state.context as WriteContext | undefined
     if (context?.removal?.id === saved.id) return null
     if (context?.patch?.id === saved.id) food = { ...food, ...context.patch.applied }
   }
@@ -157,7 +193,8 @@ function withWritesBehind(queryClient: QueryClient, saved: Food): Food | null {
  *
  * L'ultima rilegge tutti i dettagli, perché le altre hanno saltato il loro.
  */
-function settleFoodWrite(queryClient: QueryClient, saved: Food | undefined) {
+function settleFoodWrite(queryClient: QueryClient, saved: Food | undefined, context: WriteContext | undefined) {
+  if (context) context.settled = { saved }
   if (writesBehind(queryClient).length === 0) {
     queryClient.invalidateQueries({ queryKey: foodsKeys.all })
     return
@@ -208,14 +245,22 @@ export function useCategories() {
 
 /**
  * Fetch all foods for current user with optional filters
+ *
+ * La lista si rilegge per molte ragioni, anche con una scrittura in viaggio:
+ * ritorno sull'app, Realtime, ritorno della rete, «Riprova». Le scritture si
+ * rimettono sopra qui, dove arriva ogni risposta. Contano anche quelle finite
+ * mentre la risposta era in viaggio, perché può essere partita prima.
  */
 export function useFoods(filters?: FilterParams) {
+  const queryClient = useQueryClient()
+
   return useQuery({
     queryKey: foodsKeys.list(filters),
     queryFn: async () => {
+      const queuedAtStart = queuedWrites(queryClient)
       const { foods, error } = await getFoods(filters)
       if (error) throw error
-      return foods
+      return withWrites(foods, [...new Set([...queuedAtStart, ...queuedWrites(queryClient)])])
     },
   })
 }
@@ -295,7 +340,7 @@ export function useCreateFood() {
       )
       reportWriteError(error.message || 'Errore nella creazione dell\'alimento')
     },
-    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
+    onSettled: (saved: Food | undefined, _error, _variables, context) => settleFoodWrite(queryClient, saved, context),
   })
 }
 
@@ -321,7 +366,7 @@ export function useUpdateFood() {
       revertFoodPatch(queryClient, context?.patch)
       reportWriteError(error.message || 'Errore nell\'aggiornamento dell\'alimento')
     },
-    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
+    onSettled: (saved: Food | undefined, _error, _variables, context) => settleFoodWrite(queryClient, saved, context),
   })
 }
 
@@ -346,7 +391,7 @@ export function useDeleteFood() {
       reportWriteError(error.message || 'Errore nell\'eliminazione dell\'alimento')
     },
     onSuccess: () => onlineToast('Alimento eliminato con successo'),
-    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
+    onSettled: (saved: Food | undefined, _error, _variables, context) => settleFoodWrite(queryClient, saved, context),
   })
 }
 
@@ -377,6 +422,6 @@ export function useUpdateFoodStatus() {
       revertFoodPatch(queryClient, context?.patch)
       reportWriteError(error.message || 'Errore nell\'aggiornamento dello stato')
     },
-    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
+    onSettled: (saved: Food | undefined, _error, _variables, context) => settleFoodWrite(queryClient, saved, context),
   })
 }

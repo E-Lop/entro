@@ -1,0 +1,303 @@
+// @vitest-environment jsdom
+/**
+ * Una rilettura della lista non cancella le scritture ancora in coda (#349).
+ *
+ * La lista si rilegge anche per conto suo: ritorno sull'app, Realtime, ritorno
+ * della rete, accesso, «Riprova». Con una scrittura in viaggio il server risponde
+ * ancora con la riga di prima, e quella riga copriva ciò che l'utente aveva
+ * appena fatto.
+ *
+ * Il server è finto ma ha le sue righe. `holdReads` trattiene le risposte, che
+ * portano le righe di quando la richiesta è arrivata, come con una rete lenta.
+ */
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { dehydrate, hydrate, QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Food, FoodInsert } from '@/lib/foods'
+
+const { getFoods } = vi.hoisted(() => ({ getFoods: vi.fn() }))
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
+vi.mock('@/lib/foods', () => ({ getFoods, getCategories: vi.fn() }))
+vi.mock('@/lib/mutationDefaults', () => ({
+  mutationKeys: {
+    createFood: ['createFood'],
+    updateFood: ['updateFood'],
+    deleteFood: ['deleteFood'],
+    updateFoodStatus: ['updateFoodStatus'],
+  },
+}))
+
+import { handleFoodRealtimeEvent } from '@/lib/realtime'
+import type { FoodRealtimePayload } from '@/lib/realtime.types'
+import { foodsKeys, useCreateFood, useDeleteFood, useFoods, useUpdateFood, useUpdateFoodStatus } from '../useFoods'
+
+type Variables = { id: string; data?: Partial<Food>; status?: Food['status'] }
+
+const food = (id: string, quantity = 5): Food => ({ id, name: id, quantity, status: 'active' }) as Food
+
+/** Le righe del database. */
+let rows: Food[]
+/** Le scritture arrivate al server, nell'ordine, con chi ne decide l'esito. */
+let calls: { ok: () => void; fail: () => void }[]
+/** Le letture trattenute, se il test le trattiene. */
+let heldReads: (() => void)[] | null
+let queryClient: QueryClient
+
+const APPLY: Record<string, (variables: Variables) => void> = {
+  createFood: ({ id, data }) => { rows = [{ ...food(id), ...data }, ...rows] },
+  updateFood: ({ id, data }) => {
+    const saved = data?.image_url?.startsWith('pending://') ? { ...data, image_url: 'utente/foto.jpg' } : data
+    rows = rows.map((row) => (row.id === id ? { ...row, ...saved } : row))
+  },
+  deleteFood: ({ id }) => { rows = rows.filter((row) => row.id !== id) },
+  updateFoodStatus: ({ id, status }) => { rows = rows.map((row) => (row.id === id ? { ...row, status: status! } : row)) },
+}
+
+function newClient() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  for (const [key, apply] of Object.entries(APPLY)) {
+    client.setMutationDefaults([key], {
+      mutationFn: (variables: Variables) =>
+        new Promise((resolve, reject) => {
+          calls.push({
+            ok: () => {
+              const before = rows.find((row) => row.id === variables.id)
+              apply(variables)
+              // Un'eliminazione risponde con la riga segnata, che le letture non mandano più.
+              resolve(rows.find((row) => row.id === variables.id) ?? { ...before, deleted_at: 'ora' })
+            },
+            fail: () => reject(new Error('rete')),
+          })
+        }),
+    })
+  }
+  return client
+}
+
+async function mount() {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  )
+  const { result } = renderHook(
+    () => ({
+      foods: useFoods(),
+      create: useCreateFood(),
+      update: useUpdateFood(),
+      remove: useDeleteFood(),
+      status: useUpdateFoodStatus(),
+    }),
+    { wrapper },
+  )
+  await waitFor(() => expect(result.current.foods.isFetched).toBe(true))
+  return result
+}
+
+type Hooks = Awaited<ReturnType<typeof mount>>
+
+const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+const setQuantity = (hooks: Hooks, quantity: number, id = 'latte') =>
+  act(async () => hooks.current.update.mutate({ id, data: { quantity } }))
+const createOffline = async (hooks: Hooks, id: string) => {
+  onlineManager.setOnline(false)
+  await act(async () => hooks.current.create.mutate({ id, data: { name: id } as FoodInsert }))
+}
+
+async function settle(n: number, outcome: 'ok' | 'fail') {
+  await waitFor(() => expect(calls.length).toBeGreaterThan(n))
+  await act(async () => calls[n][outcome]())
+  await pause()
+}
+
+/** Un altro membro della lista cambia una riga nel database. */
+const changeElsewhere = (id: string, changes: Partial<Food>) => {
+  rows = rows.map((row) => (row.id === id ? { ...row, ...changes } : row))
+}
+
+const rereadList = () => queryClient.invalidateQueries({ queryKey: ['foods', 'list'] })
+const cachedList = () => queryClient.getQueryData<Food[]>(foodsKeys.list())!
+const cached = (id = 'latte') => cachedList().find((row) => row.id === id)
+
+/** Le strade da cui parte una rilettura, oltre alla fine di una scrittura. */
+const REREADS: [string, (hooks: Hooks) => unknown][] = [
+  ['la sola lista (ritorno sull\'app, Realtime, rete)', rereadList],
+  ['tutte le query (accesso, fine delle scritture riprese)', () => queryClient.invalidateQueries()],
+  ['l\'evento Realtime di un altro membro', () =>
+    handleFoodRealtimeEvent({ eventType: 'UPDATE', new: { id: 'uova' } } as unknown as FoodRealtimePayload, queryClient, 'lista')],
+  ['«Riprova»', (hooks) => hooks.current.foods.refetch()],
+]
+
+beforeEach(() => {
+  onlineManager.setOnline(true)
+  rows = [food('latte'), food('uova')]
+  calls = []
+  heldReads = null
+  getFoods.mockReset()
+  getFoods.mockImplementation(async () => {
+    const foods = rows
+    if (heldReads) await new Promise<void>((resolve) => heldReads!.push(resolve))
+    return { foods, error: null }
+  })
+  queryClient = newClient()
+})
+
+afterEach(() => {
+  cleanup()
+  queryClient.clear()
+  onlineManager.setOnline(true)
+})
+
+describe.each(REREADS)('rilettura in mezzo a una scrittura: %s', (_name, reread) => {
+  it('la quantità appena scelta resta, e arriva ciò che hanno cambiato gli altri', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 7)
+    changeElsewhere('uova', { quantity: 12 })
+    changeElsewhere('latte', { name: 'latte intero' })
+    act(() => void reread(hooks))
+    await pause()
+
+    expect(cached()).toMatchObject({ quantity: 7, name: 'latte intero' })
+    expect(cached('uova')?.quantity).toBe(12)
+  })
+
+  it('lo stato appena scelto resta, e un alimento eliminato non ricompare', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.status.mutate({ id: 'latte', status: 'consumed' }))
+    await act(async () => hooks.current.remove.mutate({ id: 'uova' }))
+    act(() => void reread(hooks))
+    await pause()
+
+    expect(cachedList().map(({ id, status }) => [id, status])).toEqual([['latte', 'consumed']])
+  })
+})
+
+describe('creazioni in coda', () => {
+  it('un alimento creato offline resta, una volta sola, con sopra le sue modifiche', async () => {
+    const hooks = await mount()
+    await createOffline(hooks, 'pane')
+    await setQuantity(hooks, 3, 'pane')
+    act(() => onlineManager.setOnline(true))
+    await act(rereadList)
+    expect(cachedList().map(({ id, quantity }) => [id, quantity])).toEqual([['pane', 3], ['latte', 5], ['uova', 5]])
+
+    // La riga è nel database, ma la risposta alla creazione non è ancora arrivata.
+    rows = [food('pane', 1), ...rows]
+    await act(rereadList)
+    expect(cachedList().map(({ id, quantity }) => [id, quantity])).toEqual([['pane', 3], ['latte', 5], ['uova', 5]])
+  })
+
+  it('creato offline e poi eliminato, non ricompare', async () => {
+    const hooks = await mount()
+    await createOffline(hooks, 'pane')
+    await act(async () => hooks.current.remove.mutate({ id: 'pane' }))
+    act(() => onlineManager.setOnline(true))
+    await act(rereadList)
+    expect(cached('pane')).toBeUndefined()
+  })
+
+  // A rete presente il form aspetta l'esito (#248): una card qui direbbe il falso.
+  it('creato con la rete presente, non entra in lista prima dell\'esito', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.create.mutate({ id: 'pane', data: { name: 'pane' } as FoodInsert }))
+    await act(rereadList)
+    expect(cached('pane')).toBeUndefined()
+  })
+})
+
+describe('dopo un ricaricamento della pagina', () => {
+  it('le modifiche fatte offline restano, anche se la lista si rilegge prima che partano', async () => {
+    const before = await mount()
+    await createOffline(before, 'pane')
+    await setQuantity(before, 7)
+    await act(async () => before.current.remove.mutate({ id: 'uova' }))
+    const saved = JSON.parse(JSON.stringify(dehydrate(queryClient)))
+    cleanup()
+    queryClient.clear()
+
+    queryClient = newClient()
+    hydrate(queryClient, saved)
+    onlineManager.setOnline(true)
+    await mount()
+    await act(rereadList)
+    expect(calls).toHaveLength(0)
+    expect(cachedList().map(({ id, quantity }) => [id, quantity])).toEqual([['pane', null], ['latte', 7]])
+  })
+})
+
+describe('esito della scrittura', () => {
+  // La risposta del server finto è immediata, e la scrittura che sta finendo è
+  // ancora `pending`: senza un'esclusione esplicita il 7 tornerebbe in lista.
+  it('una scrittura fallita non resta sopra la lista', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 7)
+    await act(rereadList)
+    changeElsewhere('latte', { quantity: 9 })
+    await settle(0, 'fail')
+    expect(cached()?.quantity).toBe(9)
+  })
+
+  it('un\'eliminazione fallita rimette l\'alimento, una creazione fallita non lo lascia', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.remove.mutate({ id: 'uova' }))
+    await createOffline(hooks, 'pane')
+    await settle(0, 'fail')
+    act(() => onlineManager.setOnline(true))
+    await settle(1, 'fail')
+    expect(cachedList().map(({ id }) => id)).toEqual(['latte', 'uova'])
+  })
+
+  it('della foto caricata resta il percorso del server, non quello del telefono', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.update.mutate({ id: 'latte', data: { image_url: 'pending://a' } }))
+    await act(rereadList)
+    expect(cached()?.image_url).toBe('pending://a')
+    await settle(0, 'ok')
+    expect(cached()?.image_url).toBe('utente/foto.jpg')
+  })
+})
+
+/**
+ * Con altre scritture dietro nessuno annulla la lettura già in viaggio: la sua
+ * risposta è di prima, e arriva quando la scrittura non è più in coda.
+ */
+describe('risposta partita prima della fine di una scrittura, e arrivata dopo', () => {
+  async function readAcross(hooks: Hooks, outcome: 'ok' | 'fail') {
+    await setQuantity(hooks, 8, 'uova') // tiene la coda aperta
+    heldReads = []
+    act(() => void rereadList())
+    await waitFor(() => expect(heldReads).toHaveLength(1))
+    await settle(0, outcome)
+    await act(async () => heldReads![0]())
+    await pause()
+  }
+
+  it.each([['ok', 7], ['fail', 5]] as const)('modifica (%s)', async (outcome, quantity) => {
+    const hooks = await mount()
+    await setQuantity(hooks, 7)
+    await readAcross(hooks, outcome)
+    expect(cached()?.quantity).toBe(quantity)
+    expect(cached('uova')?.quantity).toBe(8)
+  })
+
+  it('modifica della foto: il percorso del server', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.update.mutate({ id: 'latte', data: { image_url: 'pending://a' } }))
+    await readAcross(hooks, 'ok')
+    expect(cached()?.image_url).toBe('utente/foto.jpg')
+  })
+
+  it.each([['ok', false], ['fail', true]] as const)('eliminazione (%s)', async (outcome, present) => {
+    const hooks = await mount()
+    await act(async () => hooks.current.remove.mutate({ id: 'latte' }))
+    await readAcross(hooks, outcome)
+    expect(cached() !== undefined).toBe(present)
+  })
+
+  it.each([['ok', true], ['fail', false]] as const)('creazione con la rete presente (%s)', async (outcome, present) => {
+    const hooks = await mount()
+    await act(async () => hooks.current.create.mutate({ id: 'pane', data: { name: 'pane' } as FoodInsert }))
+    await readAcross(hooks, outcome)
+    expect(cached('pane') !== undefined).toBe(present)
+  })
+})
