@@ -121,6 +121,55 @@ function restoreRemovedFood(queryClient: QueryClient, removal: FoodRemoval | und
   }
 }
 
+/**
+ * Le scritture sugli alimenti ancora in coda dietro a quella che sta finendo.
+ *
+ * Si chiama dalle callback della mutazione, quando è ancora `pending`: la coda è
+ * una sola e va in ordine, quindi quella che finisce è la prima. Contano anche le
+ * scritture in pausa senza rete e quelle che aspettano il loro turno.
+ */
+function writesBehind(queryClient: QueryClient) {
+  return queryClient
+    .getMutationCache()
+    .findAll({ status: 'pending', predicate: (mutation) => mutation.options.scope?.id === FOOD_WRITES_SCOPE.id })
+    .slice(1)
+}
+
+/**
+ * La riga appena mandata dal server, con sopra le modifiche ottimistiche ancora in
+ * coda sullo stesso alimento. `null` se in coda c'è la sua eliminazione.
+ */
+function withWritesBehind(queryClient: QueryClient, saved: Food): Food | null {
+  let food = saved
+  for (const { state } of writesBehind(queryClient)) {
+    const context = state.context as { patch?: FoodPatch; removal?: FoodRemoval } | undefined
+    if (context?.removal?.id === saved.id) return null
+    if (context?.patch?.id === saved.id) food = { ...food, ...context.patch.applied }
+  }
+  return food
+}
+
+/**
+ * Rilegge liste e dettaglio, ma solo dopo l'ultima scrittura in coda (#343): una
+ * rilettura in mezzo riporterebbe il valore di prima sopra quello ottimistico
+ * delle scritture ancora in viaggio. Nel frattempo in lista va la riga che il
+ * server ha appena mandato, per esempio con il percorso della foto caricata.
+ *
+ * L'ultima rilegge tutti i dettagli, perché le altre hanno saltato il loro.
+ */
+function settleFoodWrite(queryClient: QueryClient, saved: Food | undefined) {
+  if (writesBehind(queryClient).length === 0) {
+    queryClient.invalidateQueries({ queryKey: foodsKeys.all })
+    return
+  }
+  const food = saved && withWritesBehind(queryClient, saved)
+  if (!food) return
+  queryClient.setQueriesData<Food[]>(
+    { queryKey: foodsKeys.lists() },
+    (old) => old?.map((item) => (item.id === food.id ? food : item)),
+  )
+}
+
 function onlineToast(message: string) {
   if (onlineManager.isOnline()) {
     toast.success(message)
@@ -222,10 +271,12 @@ export function useCreateFood() {
 
       return { optimisticFood }
     },
-    onSuccess: (food: Food) => {
+    onSuccess: (saved: Food) => {
       // La riga del server prende il posto della card, se c'era (creazione
-      // ripartita dopo l'offline), o entra in testa.
-      queryClient.setQueriesData<Food[]>(
+      // ripartita dopo l'offline), o entra in testa. Le modifiche fatte offline
+      // dopo la creazione sono ancora in coda, e restano sopra (#343).
+      const food = withWritesBehind(queryClient, saved)
+      if (food) queryClient.setQueriesData<Food[]>(
         { queryKey: foodsKeys.lists() },
         (old) => [food, ...(old ?? []).filter((item) => item.id !== food.id)],
       )
@@ -244,9 +295,7 @@ export function useCreateFood() {
       )
       reportWriteError(error.message || 'Errore nella creazione dell\'alimento')
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: foodsKeys.lists() })
-    },
+    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
   })
 }
 
@@ -268,15 +317,11 @@ export function useUpdateFood() {
       return { patch: patchFood(queryClient, id, data as Partial<Food>) }
     },
     onSuccess: () => onlineToast('Alimento aggiornato con successo'),
-    onError: (error: Error, { id }: { id: string; data: FoodUpdate }, context) => {
+    onError: (error: Error, _variables: { id: string; data: FoodUpdate }, context) => {
       revertFoodPatch(queryClient, context?.patch)
-      queryClient.invalidateQueries({ queryKey: foodsKeys.detail(id) })
       reportWriteError(error.message || 'Errore nell\'aggiornamento dell\'alimento')
     },
-    onSettled: (_data, _error, { id }: { id: string; data: FoodUpdate }) => {
-      queryClient.invalidateQueries({ queryKey: foodsKeys.lists() })
-      queryClient.invalidateQueries({ queryKey: foodsKeys.detail(id) })
-    },
+    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
   })
 }
 
@@ -301,9 +346,7 @@ export function useDeleteFood() {
       reportWriteError(error.message || 'Errore nell\'eliminazione dell\'alimento')
     },
     onSuccess: () => onlineToast('Alimento eliminato con successo'),
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: foodsKeys.lists() })
-    },
+    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
   })
 }
 
@@ -330,14 +373,10 @@ export function useUpdateFoodStatus() {
       return { patch: patchFood(queryClient, id, statusUpdate) }
     },
     onSuccess: () => onlineToast('Stato aggiornato con successo'),
-    onError: (error: Error, { id }: { id: string; status: Food['status'] }, context) => {
+    onError: (error: Error, _variables: { id: string; status: Food['status'] }, context) => {
       revertFoodPatch(queryClient, context?.patch)
-      queryClient.invalidateQueries({ queryKey: foodsKeys.detail(id) })
       reportWriteError(error.message || 'Errore nell\'aggiornamento dello stato')
     },
-    onSettled: (_data, _error, { id }: { id: string; status: Food['status'] }) => {
-      queryClient.invalidateQueries({ queryKey: foodsKeys.lists() })
-      queryClient.invalidateQueries({ queryKey: foodsKeys.detail(id) })
-    },
+    onSettled: (saved: Food | undefined) => settleFoodWrite(queryClient, saved),
   })
 }

@@ -160,3 +160,55 @@ test.describe('se il salvataggio fallisce, l’editor torna alla quantità del d
     expect((await storedFood()).quantity).toBe(START)
   })
 })
+
+/**
+ * La rilettura che segue la prima scrittura riportava la lista al 6 con il 7
+ * ancora in viaggio. L'editor riaperto si fidava della lista, e salvando il form
+ * il 6 tornava nel database (#343).
+ */
+test('riaprendo la card con due salvataggi in viaggio, il form ha l’ultima quantità', async ({ page }) => {
+  // Realtime, quando si collega, rilegge la lista per conto suo (#349): qui non si collega.
+  await page.routeWebSocket('**/realtime/**', () => {})
+  const loaded = page.waitForResponse((response) => response.url().includes('/rest/v1/foods?select='))
+  await page.reload()
+  await loaded // la card arriva prima, dalla cache
+  await swipe(card(page, TARGET), 200)
+  await expect(fullEdit(page)).toBeVisible()
+
+  const plus = page.getByRole('button', { name: 'Aumenta quantità' })
+  const release: (() => void)[] = []
+  let reads = 0
+  await page.route('**/rest/v1/foods?*', async (route) => {
+    const method = route.request().method()
+    if (method === 'GET') reads++
+    // Le prime due scritture restano in viaggio finché il test non le lascia andare.
+    if (method === 'PATCH' && release.length < 2) await new Promise<void>((resolve) => release.push(resolve))
+    await route.continue()
+  })
+
+  await plus.tap()
+  await expect.poll(() => release.length).toBe(1)
+  await plus.tap()
+  await swipe(card(page, TARGET), -150)
+  await expect(fullEdit(page)).toHaveCount(0)
+  await expect(page.getByText(`(${START + 2} confezioni)`)).toBeVisible()
+
+  release[0]()
+  await expect.poll(() => release.length).toBe(2)
+  await page.waitForTimeout(500) // il tempo in cui la rilettura arrivava
+  expect(reads).toBe(0)
+  await swipe(card(page, TARGET), 200)
+  await fullEdit(page).tap()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('input[name="quantity"]')).toHaveValue(String(START + 2))
+
+  release[1]()
+  await expectStoredQuantity(START + 2)
+  await dialog.locator('[aria-controls="section-details"]').tap()
+  await dialog.getByLabel('Note').fill('Aperto oggi')
+  await dialog.getByRole('button', { name: 'Salva modifiche' }).tap()
+  await expect(dialog).toHaveCount(0)
+
+  await expect.poll(storedFood, { timeout: 5_000 }).toEqual({ quantity: START + 2, notes: 'Aperto oggi' })
+  await expect.poll(() => reads).toBeGreaterThan(0)
+})
