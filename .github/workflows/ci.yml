@@ -420,19 +420,21 @@ jobs:
         timeout-minutes: 9
         run: npm run test:e2e
 
-      # Un test fallito e passato al secondo tentativo lascia la corsa verde, e
+      # Un test fallito e poi passato a un nuovo tentativo lascia la corsa verde, e
       # `failure()` è falso (#336). Con la traccia `retain-on-failure` di
       # `playwright.config.ts` resta però la sua, e solo quella dei tentativi
-      # falliti: se ce n'è una, la raccolta qui sotto parte lo stesso.
+      # falliti: se ce n'è una, la raccolta qui sotto parte lo stesso. Se invece
+      # muore il processo del worker, Playwright non scrive la traccia, e qui non
+      # se ne accorge nessuno.
       - name: Tracce di tentativi falliti in una corsa verde
         id: flaky
         run: |
           traces=$(find test-results -name trace.zip)
-          echo "${traces:-Nessuna traccia: nessun test instabile.}"
+          echo "${traces:-Nessuna traccia di tentativi falliti.}"
           if [ -n "$traces" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
 
-      # Quando un passo di questo job fallisce, o un test passa solo al secondo
-      # tentativo, i log dei container Supabase e il rapporto di Playwright
+      # Quando un passo di questo job fallisce, o un test passa solo dopo un
+      # nuovo tentativo, i log dei container Supabase e il rapporto di Playwright
       # finiscono in un artifact (#292). Il 1° dic, sulla
       # PR #291, il gateway locale ha risposto «An invalid response was received
       # from the upstream server» alle chiamate allo Storage, e al secondo
