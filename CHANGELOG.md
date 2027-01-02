@@ -8,7 +8,7 @@ e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 ## [1.25.15] - 2027-01-02
 
 ### Changed
-- **«Dati da Open Food Facts» resta anche se modifichi il nome o le note trovati** ([entro-mobile#415](https://github.com/E-Lop/entro-mobile/issues/415), gemella nell'app nativa). La riga spariva appena nessun campo aveva più il valore esatto della ricerca: «Piselli» diventava «Piselli surgelati» e l'attribuzione non c'era più. Le condizioni di Open Food Facts la chiedono anche per le opere derivate, quindi ora un nome o delle note trovati contano finché non li svuoti. Per quantità e categoria non cambia niente.
+- **«Dati da Open Food Facts» resta anche se modifichi il nome o le note trovati** ([entro-mobile#415](https://github.com/E-Lop/entro-mobile/issues/415), gemella nell'app nativa). La riga spariva appena nessun campo aveva più il valore esatto della ricerca: se il nome era l'ultimo dato rimasto, cambiare «Piselli» in «Piselli surgelati» la toglieva. Le condizioni di Open Food Facts la chiedono anche per le opere derivate, quindi ora il nome e le note riempiti dall'ultima ricerca contano se non sono vuoti, anche riscritti. Per quantità e categoria non cambia niente.
 
 ## [1.25.14] - 2027-01-02
 

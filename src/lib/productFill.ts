@@ -63,9 +63,9 @@ function isStillWritten(
 /**
  * Se nel form resta almeno un dato del prodotto, cioè se serve l'attribuzione.
  *
- * Nome e note contano finché non sono vuoti, anche modificati: Open Food Facts la
- * chiede anche per le opere derivate. Una quantità o una categoria diversa da quella
- * trovata è invece una scelta dell'utente.
+ * Il nome e le note riempiti dalla ricerca contano se non sono vuoti, anche riscritti:
+ * Open Food Facts la chiede anche per le opere derivate. Una quantità o una categoria
+ * diversa da quella trovata è invece una scelta dell'utente.
  */
 export function hasProductData(current: FillValues, written: Partial<FillValues>): boolean {
   return (
