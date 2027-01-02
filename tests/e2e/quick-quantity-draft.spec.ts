@@ -313,7 +313,8 @@ test('con l’editor aperto, una quantità cambiata altrove si vede e «+» part
   await expectStoredQuantity(START + 1)
   await expect(editor(START + 1)).toBeVisible()
 
-  // Si ripete perché il canale può non essere ancora collegato.
+  // Si ripete: per 2 secondi dopo un salvataggio proprio l'app ignora gli eventi di
+  // quell'alimento, e il canale può non essere ancora collegato.
   let elsewhere = 20
   await expect(async () => {
     elsewhere++
