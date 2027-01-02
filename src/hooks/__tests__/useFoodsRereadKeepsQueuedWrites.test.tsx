@@ -264,6 +264,89 @@ describe('scrittura fallita dopo che un altro membro ha cambiato lo stesso alime
 })
 
 /**
+ * La seconda scrittura ricorda il valore della prima. Se la prima fallisce, quel
+ * valore non è mai stato salvato, e non deve tornare.
+ */
+describe('due scritture sullo stesso alimento, e un altro membro lo ha cambiato', () => {
+  const SECOND: [string, (hooks: Hooks) => Promise<unknown>][] = [
+    ['modifica', (hooks) => setQuantity(hooks, 7)],
+    ['eliminazione', (hooks) => act(async () => hooks.current.remove.mutate({ id: 'latte' }))],
+  ]
+
+  describe.each(SECOND)('la seconda è una %s', (_name, second) => {
+    it.each([['fail', 9], ['ok', 6]] as const)('prima %s, seconda fallita', async (first, quantity) => {
+      const hooks = await mount()
+      await setQuantity(hooks, 6)
+      await second(hooks)
+      changeElsewhere('latte', { quantity: 9 })
+      await act(rereadList)
+      await settle(0, first)
+      heldReads = []
+      await settle(1, 'fail')
+      expect(cached()?.quantity).toBe(quantity)
+    })
+
+    it('senza riletture in mezzo, fallite tutte e due: torna il valore di partenza', async () => {
+      const hooks = await mount()
+      await setQuantity(hooks, 6)
+      await second(hooks)
+      await settle(0, 'fail')
+      heldReads = []
+      await settle(1, 'fail')
+      expect(cached()?.quantity).toBe(5)
+    })
+  })
+
+  it('di tre modifiche cambia solo quella subito dietro alla fallita', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    await setQuantity(hooks, 7)
+    await setQuantity(hooks, 8)
+    await settle(0, 'fail')
+    await settle(1, 'ok')
+    heldReads = []
+    await settle(2, 'fail')
+    expect(cached()?.quantity).toBe(7)
+  })
+
+  it('un campo che la seconda non tocca passa alla terza', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    await act(async () => hooks.current.update.mutate({ id: 'latte', data: { name: 'latte fresco' } }))
+    await setQuantity(hooks, 8)
+    await settle(0, 'fail')
+    await settle(1, 'fail')
+    heldReads = []
+    await settle(2, 'fail')
+    expect(cached()).toMatchObject({ name: 'latte', quantity: 5 })
+  })
+
+  it('una scrittura su un altro alimento non eredita niente', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    await setQuantity(hooks, 8, 'uova')
+    rows = rows.map((row) => (row.id === 'uova' ? { ...row, quantity: 3 } : row))
+    await act(rereadList)
+    await settle(0, 'fail')
+    heldReads = []
+    await settle(1, 'fail')
+    expect(cached('uova')?.quantity).toBe(3)
+  })
+
+  it('modifica, modifica, eliminazione: la riga torna con la modifica riuscita', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    await setQuantity(hooks, 7)
+    await act(async () => hooks.current.remove.mutate({ id: 'latte' }))
+    await settle(0, 'fail')
+    await settle(1, 'ok')
+    heldReads = []
+    await settle(2, 'fail')
+    expect(cached()?.quantity).toBe(7)
+  })
+})
+
+/**
  * React Query scarta una lettura annullata da una modifica o superata da una più
  * nuova, ma la richiesta arriva in fondo lo stesso: la sua risposta è vecchia, e
  * non deve decidere a cosa si torna.

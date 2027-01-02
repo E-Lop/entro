@@ -206,6 +206,31 @@ function withWritesBehind(queryClient: QueryClient, saved: Food): Food | null {
 }
 
 /**
+ * Una modifica fallita non è mai stata salvata, ma la scrittura dietro di lei sullo
+ * stesso alimento la ricorda come valore di prima. Campo per campo, la prima che la
+ * segue prende il valore a cui è tornata questa.
+ */
+function handDownPrevious(queryClient: QueryClient, patch: FoodPatch) {
+  for (const [queryKey, previous] of patch.previous) {
+    const isThisList = ([key]: readonly [readonly unknown[], ...unknown[]]) => hashKey(key) === hashKey(queryKey)
+    let left: Partial<Food> = previous
+    for (const { state } of writesBehind(queryClient)) {
+      const { patch: next, removal } = (state.context ?? {}) as WriteContext
+      if (removal?.id === patch.id) {
+        const position = removal.positions.find(isThisList)
+        if (position) position[2] = { ...position[2], ...left }
+        break
+      }
+      if (next?.id !== patch.id) continue
+      const isCovered = ([key]: [string, unknown]) => key in next.applied
+      const entry = next.previous.find(isThisList)
+      if (entry) entry[1] = { ...entry[1], ...Object.fromEntries(Object.entries(left).filter(isCovered)) }
+      left = Object.fromEntries(Object.entries(left).filter((field) => !isCovered(field)))
+    }
+  }
+}
+
+/**
  * Rilegge liste e dettaglio, ma solo dopo l'ultima scrittura in coda (#343): una
  * rilettura in mezzo riporterebbe il valore di prima sopra quello ottimistico
  * delle scritture ancora in viaggio. Nel frattempo in lista va la riga che il
@@ -215,6 +240,7 @@ function withWritesBehind(queryClient: QueryClient, saved: Food): Food | null {
  */
 function settleFoodWrite(queryClient: QueryClient, saved: Food | undefined, context: WriteContext | undefined) {
   if (context) context.settled = { saved }
+  if (!saved && context?.patch) handDownPrevious(queryClient, context.patch)
   if (writesBehind(queryClient).length === 0) {
     queryClient.invalidateQueries({ queryKey: foodsKeys.all })
     return
