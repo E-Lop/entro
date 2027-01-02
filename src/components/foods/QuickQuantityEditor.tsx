@@ -22,6 +22,18 @@ interface QuickQuantityEditorProps {
 /** Attende l'ultimo tap prima di persistere, per coalescere i tap rapidi su +/−. */
 const PERSIST_DEBOUNCE_MS = 600
 
+/** Una quantità scelta qui. `savedAt` è l'`updated_at` della riga salvata, e manca finché il server non risponde. */
+type OwnQuantity = { quantity: number; savedAt?: string | null }
+
+/**
+ * Se la quantità scelta qui vale ancora più di quella in cache: non è salvata, o la
+ * riga in cache è più vecchia di quella salvata. Una rilettura può riportare la cache
+ * indietro, un altro dispositivo può portarla avanti (#348).
+ */
+function isAhead(own: OwnQuantity | null, food: Food): own is OwnQuantity {
+  return own != null && (own.savedAt == null || Date.parse(food.updated_at ?? '') < Date.parse(own.savedAt))
+}
+
 /**
  * QuickQuantityEditor — faccia "quantità" mostrata quando la card è agganciata aperta.
  *
@@ -33,14 +45,16 @@ const PERSIST_DEBOUNCE_MS = 600
  *
  * Senza modifiche mostra la quantità dell'alimento, che viene dalla cache. Ci torna
  * anche quando un salvataggio fallisce, così card ed editor dicono lo stesso numero
- * e riscriverlo lo salva (#342).
+ * e riscriverlo lo salva (#342), e quando la cache ha una riga più recente di quella
+ * salvata da qui (#348).
  */
 export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEditorProps) {
   const updateMutation = useUpdateFood()
   const unit = food.quantity_unit
 
   // La quantità cambiata da qui; `null` finché vale quella dell'alimento.
-  const [edited, setEdited] = useState<number | null>(null)
+  const [edited, setEdited] = useState<OwnQuantity | null>(null)
+  const isEdited = isAhead(edited, food)
   // La quantità che c'era alla prima modifica: tornarci vuol dire non aver cambiato niente.
   // È `null` quando non c'è una modifica, e da quando parte una scrittura.
   const startRef = useRef<number | null>(null)
@@ -49,9 +63,8 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   // Il testo che si sta scrivendo, non ancora confermato: vince su `pendingRef`.
   const draftRef = useRef<string | null>(null)
   const foodRef = useRef(food)
-  // L'ultima scrittura partita da qui, se non è fallita. `savedAt` è l'`updated_at`
-  // della riga salvata, e manca finché il server non risponde.
-  const sentRef = useRef<{ quantity: number; savedAt?: string | null } | null>(null)
+  // L'ultima scrittura partita da qui, se non è fallita.
+  const sentRef = useRef<OwnQuantity | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const offlineNotifiedRef = useRef(false)
 
@@ -63,10 +76,12 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
 
   const persist = (next: number | null) => {
     pendingRef.current = null
-    const current = sentRef.current ?? foodRef.current
+    const sent = isAhead(sentRef.current, foodRef.current) ? sentRef.current : null
     if (next == null) return
-    if (next === current.quantity || next === startRef.current) {
-      if (sentRef.current == null) discardEdit()
+    if (next === (sent ?? foodRef.current).quantity || next === startRef.current) {
+      // Il numero è già quello salvato, o in viaggio: non è più una modifica in sospeso.
+      if (sent) setEdited(sent)
+      else discardEdit()
       return
     }
     sentRef.current = { quantity: next }
@@ -77,6 +92,7 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
       {
         onSuccess: (saved) => {
           sentRef.current = { quantity: next, savedAt: (saved as Food).updated_at }
+          if (pendingRef.current == null) setEdited(sentRef.current)
         },
         onError: () => {
           sentRef.current = null
@@ -94,10 +110,10 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   const handleChange = (next: number) => {
     triggerHaptic('nudge')
     clearTimeout(timerRef.current)
-    if (edited == null) startRef.current = food.quantity
+    if (!isEdited) startRef.current = food.quantity
     // Tornati al punto di partenza senza aver salvato niente: non è una modifica.
     if (next === startRef.current) return discardEdit()
-    setEdited(next)
+    setEdited({ quantity: next })
     pendingRef.current = next
     timerRef.current = setTimeout(() => persist(next), PERSIST_DEBOUNCE_MS)
   }
@@ -125,11 +141,7 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
   const openFullEdit = () => {
     flush()
     const sent = sentRef.current
-    // Fra la riga salvata da qui e quella in cache vale la più recente: una rilettura
-    // può riportare la cache indietro, un altro dispositivo può portarla avanti.
-    const isCacheBehind =
-      sent != null && (sent.savedAt == null || Date.parse(food.updated_at ?? '') < Date.parse(sent.savedAt))
-    onOpenFullEdit(isCacheBehind ? { ...food, quantity: sent.quantity } : food)
+    onOpenFullEdit(isAhead(sent, food) ? { ...food, quantity: sent.quantity } : food)
   }
 
   return (
@@ -137,7 +149,7 @@ export function QuickQuantityEditor({ food, onOpenFullEdit }: QuickQuantityEdito
       <p className="max-w-full truncate text-sm font-medium text-foreground">{food.name}</p>
 
       <QuantityStepper
-        value={edited ?? food.quantity}
+        value={isEdited ? edited.quantity : food.quantity}
         unit={unit}
         onChange={handleChange}
         onDraftChange={(draft) => {
