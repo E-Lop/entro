@@ -17,8 +17,17 @@ export const fullEdit = (page: Page) => page.getByRole('button', { name: 'Modifi
  * Utente nuovo con `count` alimenti, e la dashboard aperta. Gli alimenti di
  * `seedFoods` scadono lo stesso giorno e l'ordine in lista sarebbe casuale: qui
  * ognuno ha la sua data, quindi la card 0 è la prima.
+ *
+ * Il suggerimento animato è spento, perché sposta la prima card mentre il test la
+ * tocca: `swipeHint` lo lascia acceso, come la prima volta che si usa l'app.
  */
-export async function openDashboardWithFoods(page: Page, email: string, count: number, quantity: number) {
+export async function openDashboardWithFoods(
+  page: Page,
+  email: string,
+  count: number,
+  quantity: number,
+  { swipeHint = false } = {},
+) {
   const { id: userId } = await createE2EUser(email, E2E_PASSWORD)
   await seedFoods(await createListForUser(userId), userId, count)
   for (let index = 0; index < count; index++) {
@@ -31,8 +40,9 @@ export async function openDashboardWithFoods(page: Page, email: string, count: n
     expect(error ?? data?.length).toBe(1)
   }
 
-  // Il suggerimento animato sposta la prima card mentre il test la tocca.
-  await page.addInitScript(() => localStorage.setItem('entro_hasSeenSwipeAnimation', 'true'))
+  if (!swipeHint) {
+    await page.addInitScript(() => localStorage.setItem('entro_hasSeenSwipeAnimation', 'true'))
+  }
   await page.goto('/login')
   await page.getByLabel('Email').fill(email)
   await page.locator('input[name="password"]').fill(E2E_PASSWORD)
@@ -67,16 +77,18 @@ export async function swipe(target: Locator, distance: number) {
 
 /**
  * Un dito che scorre la pagina davvero, con gli eventi di tocco del browser.
- * `distance` positiva porta verso il basso. Il comando è di Chromium; quello che fa
+ * `distance` positiva porta verso il basso. Il dito parte da `start`, o dal centro
+ * dello schermo. Il comando è di Chromium; quello che fa
  * tutto il gesto da solo, `Input.synthesizeScrollGesture`, su Linux non muove la pagina.
  */
-export async function scrollWithFinger(page: Page, distance: number) {
+export async function scrollWithFinger(page: Page, distance: number, start?: Locator) {
   const { width, height } = page.viewportSize()!
+  const box = start ? (await start.boundingBox())! : { x: 0, y: 0, width, height }
   const client = await page.context().newCDPSession(page)
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', moved = 0) =>
     client.send('Input.dispatchTouchEvent', {
       type,
-      touchPoints: type === 'touchEnd' ? [] : [{ x: width / 2, y: height / 2 - moved }],
+      touchPoints: type === 'touchEnd' ? [] : [{ x: box.x + box.width / 2, y: box.y + box.height / 2 - moved }],
     })
   const before = await page.evaluate(() => scrollY)
   await touch('touchStart')
