@@ -420,8 +420,22 @@ jobs:
         timeout-minutes: 9
         run: npm run test:e2e
 
-      # Quando un passo di questo job fallisce, i log dei container Supabase e il
-      # rapporto di Playwright finiscono in un artifact (#292). Il 1° dic, sulla
+      # Un test fallito e poi passato a un nuovo tentativo lascia la corsa verde, e
+      # `failure()` è falso (#336). Con la traccia `retain-on-failure` di
+      # `playwright.config.ts` resta però la sua, e solo quella dei tentativi
+      # falliti: se ce n'è una, la raccolta qui sotto parte lo stesso. Se invece
+      # muore il processo del worker, Playwright non scrive la traccia, e qui non
+      # se ne accorge nessuno.
+      - name: Tracce di tentativi falliti in una corsa verde
+        id: flaky
+        run: |
+          traces=$(find test-results -name trace.zip)
+          echo "${traces:-Nessuna traccia di tentativi falliti.}"
+          if [ -n "$traces" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+
+      # Quando un passo di questo job fallisce, o un test passa solo dopo un
+      # nuovo tentativo, i log dei container Supabase e il rapporto di Playwright
+      # finiscono in un artifact (#292). Il 1° dic, sulla
       # PR #291, il gateway locale ha risposto «An invalid response was received
       # from the upstream server» alle chiamate allo Storage, e al secondo
       # tentativo è passato: il job non conservava niente, e la causa non si è
@@ -431,8 +445,7 @@ jobs:
       # I container si trovano dall'etichetta che la CLI mette su ognuno,
       # `com.supabase.cli.project` (`apps/cli-go/internal/utils/docker.go`
       # della CLI 2.108.0), e non da nomi scritti a mano: senza `project_id` in
-      # `config.toml` i nomi dipendono dalla cartella. Le tracce vengono da
-      # `trace: 'on-first-retry'` di `playwright.config.ts`.
+      # `config.toml` i nomi dipendono dalla cartella.
       #
       # entro è pubblico, e l'artifact lo scarica chiunque abbia accesso in
       # lettura alla repo. Nel job non ci sono secret di produzione: le chiavi
@@ -441,11 +454,15 @@ jobs:
       # GitHub né `sb_secret_`; `service_role` compare solo come nome di ruolo
       # nei log di auth, db, storage e realtime; il riferimento del progetto di
       # produzione solo nel commento di una migrazione, già pubblico qui.
+      # Ricontrollato il 2 gen 2027 sull'artifact di una corsa verde con un test
+      # instabile (53218981129, PR #351), tracce comprese: nessun token di GitHub,
+      # nessuna chiave `sb_`, nessun indirizzo del progetto di produzione. I soli
+      # JWT sono quelli dello stack locale.
       #
-      # La raccolta non rende verde niente: il job è già rosso quando parte, e
-      # se la raccolta stessa fallisce il caricamento parte lo stesso.
+      # La raccolta non rende verde niente: quando un passo è fallito il job è
+      # già rosso, e se la raccolta stessa fallisce il caricamento parte lo stesso.
       - name: Raccolta per la diagnosi (log dei container e rapporto di Playwright)
-        if: failure()
+        if: failure() || steps.flaky.outputs.found == 'true'
         run: |
           dir="$RUNNER_TEMP/e2e-failure"
           mkdir -p "$dir/containers"
@@ -465,7 +482,7 @@ jobs:
           ls -l "$dir" "$dir/containers"
 
       - name: Artifact per la diagnosi
-        if: failure()
+        if: failure() || steps.flaky.outputs.found == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-failure-diagnostics-attempt-${{ github.run_attempt }}

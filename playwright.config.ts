@@ -13,7 +13,10 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: appUrl,
-    trace: 'on-first-retry',
+    // Tiene la traccia di ogni tentativo fallito, anche se poi il test passa (#336).
+    // Senza la sequenza di immagini: in CI allungava il passo di 78 s, così di 49 s.
+    // Restano il DOM a ogni passo, la rete, la console e il codice.
+    trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true, sources: true },
   },
   webServer: {
     command: 'npm run dev -- --host 127.0.0.1',
