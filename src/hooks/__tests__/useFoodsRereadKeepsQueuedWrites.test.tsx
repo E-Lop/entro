@@ -475,6 +475,55 @@ describe('esito della scrittura', () => {
 })
 
 /**
+ * La rilettura finale parte quando la scrittura è già salvata: la sua risposta la
+ * contiene, e può contenere anche ciò che un altro ha fatto subito dopo. Parte però
+ * dalle callback, con la scrittura ancora `pending`.
+ */
+describe.each([['subito', 0], ['dopo', 10]] as const)('un altro membro cambia l\'alimento prima della rilettura finale, che risponde %s', (_name, delay) => {
+  /** L'altro arriva fra il salvataggio e la lettura. */
+  const beforeFinalRead = (change: () => void) => {
+    getFoods.mockImplementationOnce(async () => {
+      change()
+      const foods = rows
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+      return { foods, error: null }
+    })
+  }
+
+  it('dopo una modifica vale la sua', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    beforeFinalRead(() => changeElsewhere('latte', { quantity: 20 }))
+    await settle(0, 'ok')
+    expect(cached()?.quantity).toBe(20)
+  })
+
+  it('un cambio di stato annullato dall\'altro resta annullato', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.status.mutate({ id: 'latte', status: 'consumed' }))
+    beforeFinalRead(() => changeElsewhere('latte', { status: 'active' }))
+    await settle(0, 'ok')
+    expect(cached()?.status).toBe('active')
+  })
+
+  it('un\'eliminazione annullata dall\'altro resta annullata', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.remove.mutate({ id: 'latte' }))
+    beforeFinalRead(() => { rows = [food('latte'), food('uova')] })
+    await settle(0, 'ok')
+    expect(cached()).toBeDefined()
+  })
+
+  it('un alimento appena creato, ed eliminato dall\'altro, non ricompare', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.create.mutate({ id: 'pane', data: { name: 'pane' } as FoodInsert }))
+    beforeFinalRead(() => { rows = rows.filter(({ id }) => id !== 'pane') })
+    await settle(0, 'ok')
+    expect(cached('pane')).toBeUndefined()
+  })
+})
+
+/**
  * Con altre scritture dietro nessuno annulla la lettura già in viaggio: la sua
  * risposta è di prima, e arriva quando la scrittura non è più in coda.
  */

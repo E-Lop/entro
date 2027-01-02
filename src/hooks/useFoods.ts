@@ -303,7 +303,10 @@ export function useFoods(filters?: FilterParams) {
   return useQuery({
     queryKey: foodsKeys.list(filters),
     queryFn: async (context) => {
-      const queuedAtStart = queuedWrites(queryClient)
+      // Contano le scritture in coda adesso. Una già finita è nella risposta, che può
+      // contenere anche ciò che un altro ha fatto dopo: è il caso della rilettura
+      // finale. Una che comincia più tardi annulla questa lettura.
+      const writes = queuedWrites(queryClient).filter(({ state }) => !(state.context as WriteContext | undefined)?.settled)
       const { foods, error } = await getFoods(filters)
       if (error) throw error
       // Annullata, o superata da una rilettura più nuova: React Query la scarta, ma
@@ -311,7 +314,7 @@ export function useFoods(filters?: FilterParams) {
       // Il `signal` si legge solo qui: letto prima della risposta, lasciando la pagina
       // React Query annullerebbe la lettura invece di tenerne il risultato.
       if (context.signal.aborted) return foods
-      return withWrites(context.queryKey, foods, [...new Set([...queuedAtStart, ...queuedWrites(queryClient)])])
+      return withWrites(context.queryKey, foods, writes)
     },
   })
 }
@@ -338,7 +341,7 @@ export function useCreateFood() {
       // dietro al dialogo e sparisce se la scrittura fallisce non direbbe
       // niente di vero. La card serve offline, dove la scrittura va in pausa
       // ed è la sola traccia di ciò che l'utente ha inserito.
-      if (onlineManager.isOnline()) return
+      if (onlineManager.isOnline()) return {}
 
       const optimisticFood: Food = {
         id: variables.id,
