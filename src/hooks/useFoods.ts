@@ -276,11 +276,16 @@ export function useFoods(filters?: FilterParams) {
 
   return useQuery({
     queryKey: foodsKeys.list(filters),
-    queryFn: async ({ queryKey }) => {
+    queryFn: async (context) => {
       const queuedAtStart = queuedWrites(queryClient)
       const { foods, error } = await getFoods(filters)
       if (error) throw error
-      return withWrites(queryKey, foods, [...new Set([...queuedAtStart, ...queuedWrites(queryClient)])])
+      // Annullata, o superata da una rilettura più nuova: React Query la scarta, ma
+      // `withWrites` cambierebbe lo stesso il valore a cui tornano le scritture in coda.
+      // Il `signal` si legge solo qui: letto prima della risposta, lasciando la pagina
+      // React Query annullerebbe la lettura invece di tenerne il risultato.
+      if (context.signal.aborted) return foods
+      return withWrites(context.queryKey, foods, [...new Set([...queuedAtStart, ...queuedWrites(queryClient)])])
     },
   })
 }

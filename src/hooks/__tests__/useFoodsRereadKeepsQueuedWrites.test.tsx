@@ -263,6 +263,90 @@ describe('scrittura fallita dopo che un altro membro ha cambiato lo stesso alime
   })
 })
 
+/**
+ * React Query scarta una lettura annullata da una modifica o superata da una più
+ * nuova, ma la richiesta arriva in fondo lo stesso: la sua risposta è vecchia, e
+ * non deve decidere a cosa si torna.
+ */
+describe('risposta scartata, arrivata prima che la scrittura fallisca', () => {
+  /** Fa partire una rilettura, e la tiene in viaggio. */
+  async function startReread() {
+    const before = heldReads!.length
+    act(() => void rereadList())
+    await waitFor(() => expect(heldReads).toHaveLength(before + 1))
+  }
+  const answer = async (n: number) => {
+    await act(async () => heldReads![n]())
+    await pause()
+  }
+
+  it('annullata da una modifica: si torna all\'ultimo valore salvato', async () => {
+    const hooks = await mount()
+    heldReads = []
+    await startReread()
+    await setQuantity(hooks, 7)
+    await settle(0, 'ok')
+    await setQuantity(hooks, 8)
+    await answer(0)
+    await settle(1, 'fail')
+    expect(cached()?.quantity).toBe(7)
+  })
+
+  it('superata da una rilettura più nuova: vale quella nuova', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    heldReads = []
+    await startReread()
+    changeElsewhere('latte', { quantity: 9 })
+    await startReread()
+    await answer(1)
+    await answer(0)
+    await settle(0, 'fail')
+    expect(cached()?.quantity).toBe(9)
+  })
+
+  it('partita prima di una creazione: l\'eliminazione fallita rimette l\'alimento creato', async () => {
+    const hooks = await mount()
+    heldReads = []
+    await startReread()
+    await act(async () => hooks.current.create.mutate({ id: 'pane', data: { name: 'pane' } as FoodInsert }))
+    await settle(0, 'ok')
+    await act(async () => hooks.current.remove.mutate({ id: 'pane' }))
+    await answer(0)
+    await settle(1, 'fail')
+    expect(cached('pane')).toBeDefined()
+  })
+
+  // Letto prima della risposta, il `signal` farebbe annullare anche questa.
+  it('lasciando la pagina la lettura non si scarta', async () => {
+    await mount()
+    heldReads = []
+    changeElsewhere('latte', { quantity: 9 })
+    await startReread()
+    cleanup()
+    await answer(0)
+    expect(cached()?.quantity).toBe(9)
+  })
+})
+
+describe('un\'altra lista in cache, che la rilettura non ha toccato', () => {
+  const otherList = () => queryClient.getQueryData<Food[]>(foodsKeys.list({ search: 'latte' }))!
+
+  it.each([
+    ['modifica', (hooks: Hooks) => setQuantity(hooks, 7)],
+    ['eliminazione', (hooks: Hooks) => act(async () => hooks.current.remove.mutate({ id: 'latte' }))],
+  ] as const)('%s fallita: torna com\'era', async (_name, write) => {
+    const hooks = await mount()
+    queryClient.setQueryData(foodsKeys.list({ search: 'latte' }), rows)
+    const before = otherList()
+    await write(hooks)
+    expect(otherList()).not.toEqual(before)
+    await act(rereadList)
+    await settle(0, 'fail')
+    expect(otherList()).toEqual(before)
+  })
+})
+
 describe('esito della scrittura', () => {
   // La risposta del server finto è immediata, e la scrittura che sta finendo è
   // ancora `pending`: senza un'esclusione esplicita il 7 tornerebbe in lista.
