@@ -5,6 +5,11 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.8] - 2027-01-02
+
+### Fixed
+- **Due modifiche ravvicinate non tornano più alla prima mentre la seconda si salva** ([#343](https://github.com/E-Lop/entro/issues/343)). Con la connessione lenta la lista mostrava per un po' la quantità di mezzo. Riaprendo la card in quel momento, «Modifica completa» partiva da quella, e salvando il modulo l'ultima andava persa.
+
 ## [1.25.7] - 2027-01-01
 
 ### Fixed
@@ -1565,7 +1570,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.7...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.8...HEAD
+[1.25.8]: https://github.com/E-Lop/entro/compare/v1.25.7...v1.25.8
 [1.25.7]: https://github.com/E-Lop/entro/compare/v1.25.6...v1.25.7
 [1.25.6]: https://github.com/E-Lop/entro/compare/v1.25.5...v1.25.6
 [1.25.5]: https://github.com/E-Lop/entro/compare/v1.25.4...v1.25.5
