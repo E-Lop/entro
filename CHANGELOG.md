@@ -5,6 +5,11 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.9] - 2027-01-02
+
+### Changed
+- **Di un E2E fallito e poi passato al secondo tentativo restano la traccia e i log** ([#336](https://github.com/E-Lop/entro/issues/336)). La corsa resta verde e carica lo stesso artifact di una rossa, con il tentativo fallito; prima non restava niente. Registrare tutti i test costa 49 secondi a corsa: da 235 a 284 secondi, mediana di 5. Le tracce non hanno la sequenza di immagini, che ne costava altri 29.
+
 ## [1.25.8] - 2027-01-02
 
 ### Fixed
@@ -1570,7 +1575,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.8...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.9...HEAD
+[1.25.9]: https://github.com/E-Lop/entro/compare/v1.25.8...v1.25.9
 [1.25.8]: https://github.com/E-Lop/entro/compare/v1.25.7...v1.25.8
 [1.25.7]: https://github.com/E-Lop/entro/compare/v1.25.6...v1.25.7
 [1.25.6]: https://github.com/E-Lop/entro/compare/v1.25.5...v1.25.6
