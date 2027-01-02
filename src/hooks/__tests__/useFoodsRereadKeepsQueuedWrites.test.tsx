@@ -225,6 +225,44 @@ describe('dopo un ricaricamento della pagina', () => {
   })
 })
 
+/**
+ * Chi fallisce torna al valore di prima, e dopo una rilettura «prima» è ciò che
+ * ha mandato il server. La rilettura finale qui non risponde: con la rete che ha
+ * fatto fallire la scrittura è il caso normale.
+ */
+describe('scrittura fallita dopo che un altro membro ha cambiato lo stesso alimento', () => {
+  const failAfter = async (reread: () => Promise<unknown>) => {
+    await act(reread)
+    heldReads = []
+    await settle(0, 'fail')
+  }
+
+  it('la modifica torna al valore dell\'altro', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    changeElsewhere('latte', { quantity: 9 })
+    await failAfter(rereadList)
+    expect(cached()?.quantity).toBe(9)
+  })
+
+  it('l\'eliminazione rimette la riga dell\'altro, al suo posto', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.remove.mutate({ id: 'latte' }))
+    changeElsewhere('latte', { quantity: 9 })
+    rows = [food('burro'), ...rows]
+    await failAfter(rereadList)
+    expect(cachedList().map(({ id, quantity }) => [id, quantity])).toEqual([['burro', 5], ['latte', 9], ['uova', 5]])
+  })
+
+  it('l\'eliminazione non rimette un alimento che l\'altro ha già eliminato', async () => {
+    const hooks = await mount()
+    await act(async () => hooks.current.remove.mutate({ id: 'latte' }))
+    rows = rows.filter(({ id }) => id !== 'latte')
+    await failAfter(rereadList)
+    expect(cached()).toBeUndefined()
+  })
+})
+
 describe('esito della scrittura', () => {
   // La risposta del server finto è immediata, e la scrittura che sta finendo è
   // ancora `pending`: senza un'esclusione esplicita il 7 tornerebbe in lista.
@@ -245,6 +283,18 @@ describe('esito della scrittura', () => {
     act(() => onlineManager.setOnline(true))
     await settle(1, 'fail')
     expect(cachedList().map(({ id }) => id)).toEqual(['latte', 'uova'])
+  })
+
+  // Se la foto scattata offline non si carica, `mutationDefaults` mette il campo a
+  // `undefined`: la colonna non si tocca, e la foto di prima resta.
+  it('una foto che non si carica non toglie quella di prima', async () => {
+    rows = rows.map((row) => ({ ...row, image_url: 'utente/prima.jpg' }))
+    const hooks = await mount()
+    const data: Partial<Food> = { image_url: 'pending://a', quantity: 7 }
+    await act(async () => hooks.current.update.mutate({ id: 'latte', data }))
+    data.image_url = undefined
+    await act(rereadList)
+    expect(cached()).toMatchObject({ image_url: 'utente/prima.jpg', quantity: 7 })
   })
 
   it('della foto caricata resta il percorso del server, non quello del telefono', async () => {
@@ -278,6 +328,19 @@ describe('risposta partita prima della fine di una scrittura, e arrivata dopo', 
     await readAcross(hooks, outcome)
     expect(cached()?.quantity).toBe(quantity)
     expect(cached('uova')?.quantity).toBe(8)
+  })
+
+  it('di due modifiche allo stesso alimento vince quella ancora in coda', async () => {
+    const hooks = await mount()
+    await setQuantity(hooks, 6)
+    await setQuantity(hooks, 7)
+    heldReads = []
+    act(() => void rereadList())
+    await waitFor(() => expect(heldReads).toHaveLength(1))
+    await settle(0, 'ok')
+    await act(async () => heldReads![0]())
+    await pause()
+    expect(cached()?.quantity).toBe(7)
   })
 
   it('modifica della foto: il percorso del server', async () => {

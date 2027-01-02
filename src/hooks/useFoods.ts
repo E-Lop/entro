@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient, onlineManager, type Mutation, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, hashKey, onlineManager, type Mutation, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   getFoods,
@@ -149,21 +149,41 @@ function writesBehind(queryClient: QueryClient) {
   return queuedWrites(queryClient).slice(1)
 }
 
+/** I campi che una modifica scrive davvero: `undefined` vuol dire «non toccare la colonna». */
+function definedFields(changes: Partial<Food>): Partial<Food> {
+  return Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<Food>
+}
+
 /**
- * La lista arrivata dal server, con sopra le scritture che non contiene ancora:
- * di quelle in coda ciò che ha scelto l'utente, di quelle riuscite nel frattempo
- * ciò che ha salvato il server, di quelle fallite niente (#349).
+ * La lista `queryKey` arrivata dal server, con sopra le scritture che non contiene
+ * ancora: di quelle in coda ciò che ha scelto l'utente, di quelle riuscite nel
+ * frattempo ciò che ha salvato il server, di quelle fallite niente (#349).
+ *
+ * Una scrittura in coda ricorda il valore a cui tornare se fallisce. Da qui in poi
+ * è quello appena arrivato, che può averlo cambiato un altro membro.
  */
-function withWrites(foods: Food[], writes: Mutation[]): Food[] {
+function withWrites(queryKey: readonly unknown[], foods: Food[], writes: Mutation[]): Food[] {
+  const isThisList = ([key]: readonly [readonly unknown[], ...unknown[]]) => hashKey(key) === hashKey(queryKey)
+
   return writes.reduce((list, { state }) => {
     const { patch, removal, optimisticFood, settled } = (state.context ?? {}) as WriteContext
     // Nelle callback la scrittura è finita ma ancora `pending`: lo dice `settled`.
     const outcome = settled ?? (state.status === 'pending' ? undefined : { saved: state.data as Food | undefined })
     if (outcome && !outcome.saved) return list
-    if (removal) return list.filter((food) => food.id !== removal.id)
+    if (removal) {
+      const index = list.findIndex((food) => food.id === removal.id)
+      const others = removal.positions.filter((position) => !isThisList(position))
+      removal.positions = index < 0 ? others : [...others, [queryKey, index, list[index], list[index + 1]?.id]]
+      return list.filter((food) => food.id !== removal.id)
+    }
     if (patch) {
-      const changes = outcome?.saved ? pick(outcome.saved, Object.keys(patch.applied)) : patch.applied
-      return list.map((food) => (food.id === patch.id ? { ...food, ...changes } : food))
+      const keys = Object.keys(patch.applied)
+      const changes = outcome?.saved ? pick(outcome.saved, keys) : definedFields(patch.applied)
+      return list.map((food) => {
+        if (food.id !== patch.id) return food
+        patch.previous = [...patch.previous.filter((entry) => !isThisList(entry)), [queryKey, pick(food, keys)]]
+        return { ...food, ...changes }
+      })
     }
     // Una creazione. Fatta con la rete presente non ha una card finché non riesce (#248).
     const created = outcome?.saved ?? optimisticFood
@@ -256,11 +276,11 @@ export function useFoods(filters?: FilterParams) {
 
   return useQuery({
     queryKey: foodsKeys.list(filters),
-    queryFn: async () => {
+    queryFn: async ({ queryKey }) => {
       const queuedAtStart = queuedWrites(queryClient)
       const { foods, error } = await getFoods(filters)
       if (error) throw error
-      return withWrites(foods, [...new Set([...queuedAtStart, ...queuedWrites(queryClient)])])
+      return withWrites(queryKey, foods, [...new Set([...queuedAtStart, ...queuedWrites(queryClient)])])
     },
   })
 }
