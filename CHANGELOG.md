@@ -5,6 +5,12 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.11] - 2027-01-02
+
+### Security
+- **`ws` portato da 8.23.1 a 8.23.4 e `js-yaml` da 4.3.2 a 4.3.3** ([#353](https://github.com/E-Lop/entro/issues/353)). Chiudono quattro advisory di `ws` ([GHSA-rx28-c24h-x234](https://github.com/advisories/GHSA-rx28-c24h-x234), [GHSA-w7p6-25gg-jppr](https://github.com/advisories/GHSA-w7p6-25gg-jppr), [GHSA-8862-65x6-997w](https://github.com/advisories/GHSA-8862-65x6-997w), [GHSA-25qv-j4h4-x525](https://github.com/advisories/GHSA-25qv-j4h4-x525)) e una di `js-yaml` ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)). Nell'app pubblicata non cambia niente: `ws` arriva da `@supabase/realtime-js` ma non entra nella build, perché il browser usa il suo `WebSocket`, e `js-yaml` lo usa solo il lint. `npm update ws js-yaml` cambia nel lock solo quelle due voci.
+- **Due advisory nuove di `glob` entrano fra quelle accettate** in `scripts/weekly-audit.mjs`: [GHSA-ph72-6qx5-m2gq](https://github.com/advisories/GHSA-ph72-6qx5-m2gq) e [GHSA-w4g8-mp59-hhc3](https://github.com/advisories/GHSA-w4g8-mp59-hhc3). La correzione è solo nella serie 15, e `workbox-build` chiede la 11. Le condizioni per sfruttarle qui mancano: la valutazione è nella [#253](https://github.com/E-Lop/entro/issues/253).
+
 ## [1.25.10] - 2027-01-02
 
 ### Fixed
@@ -1580,7 +1586,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.10...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.11...HEAD
+[1.25.11]: https://github.com/E-Lop/entro/compare/v1.25.10...v1.25.11
 [1.25.10]: https://github.com/E-Lop/entro/compare/v1.25.9...v1.25.10
 [1.25.9]: https://github.com/E-Lop/entro/compare/v1.25.8...v1.25.9
 [1.25.8]: https://github.com/E-Lop/entro/compare/v1.25.7...v1.25.8

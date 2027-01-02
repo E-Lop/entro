@@ -65,6 +65,18 @@ export const ACCEPTED = {
     patched: ['14.0.2', '13.0.7'],
     why: 'workbox-build chiede la serie 11 e la chiama senza `signal`, che il difetto richiede',
   },
+  'GHSA-ph72-6qx5-m2gq': {
+    issue: 253,
+    package: 'glob',
+    patched: ['15.0.5'],
+    why: 'richiede `includeChildMatches: false`, che workbox-build non passa; la correzione è nella 15, e workbox-build chiede la 11',
+  },
+  'GHSA-w4g8-mp59-hhc3': {
+    issue: 253,
+    package: 'glob',
+    patched: ['15.0.14'],
+    why: 'aggira un `ignore` scritto come oggetto, e qui è una lista di stringhe; la correzione è nella 15, e workbox-build chiede la 11',
+  },
   'GHSA-g3hv-75wg-m249': {
     issue: 253,
     package: 'minimatch',
