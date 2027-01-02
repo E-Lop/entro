@@ -62,6 +62,7 @@ export function SwipeableCard({
   const editorRef = useRef<HTMLDivElement>(null)
   const draggingRef = useRef(false)
   const thresholdTriggered = useRef(false)
+  const cancelHintRef = useRef<(() => void) | null>(null)
 
   const reduceMotion =
     typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -106,23 +107,42 @@ export function SwipeableCard({
 
   // Hint animato: mini-swipe verso destra sulla prima card (una volta sola).
   useEffect(() => {
-    if (!showHintAnimation || !isMobile || reduceMotion) return
+    if (!showHintAnimation || !isMobile || reduceMotion || isOpen) return
     if (localStorage.getItem(HINT_ANIMATION_KEY) === 'true') return
 
-    const timer = setTimeout(() => {
+    let moving = false
+    const markSeen = () => {
+      moving = false
+      cancelHintRef.current = null
+      localStorage.setItem(HINT_ANIMATION_KEY, 'true')
+    }
+    let timer = setTimeout(() => {
+      moving = true
       setIsAnimating(true)
       setOffset(30)
-      setTimeout(() => {
+      timer = setTimeout(() => {
         setOffset(0)
-        setTimeout(() => {
+        timer = setTimeout(() => {
           setIsAnimating(false)
-          localStorage.setItem(HINT_ANIMATION_KEY, 'true')
+          markSeen()
         }, 300)
       }, 400)
     }, 2000)
 
-    return () => clearTimeout(timer)
-  }, [showHintAnimation, isMobile, reduceMotion])
+    cancelHintRef.current = () => {
+      clearTimeout(timer)
+      markSeen()
+    }
+    return () => {
+      clearTimeout(timer)
+      cancelHintRef.current = null
+      if (!moving) return
+      // Interrotto a metà senza un gesto (un'altra card è diventata la prima): si torna a posto.
+      setIsAnimating(false)
+      setOffset(0)
+      markSeen()
+    }
+  }, [showHintAnimation, isMobile, reduceMotion, isOpen])
 
   const animateTo = (target: number, duration = OPEN_MS) => {
     setAnimMs(duration)
@@ -155,6 +175,10 @@ export function SwipeableCard({
       setOffset(raw)
 
       const crossed = Math.abs(e.deltaX) >= THRESHOLD
+      // Chi fa lo swipe non ha più bisogno del suggerimento, che gli sposterebbe la card
+      // sotto il dito o sopra l'editor (#345). Chi scorre la pagina passa di qui lo stesso,
+      // ma non conta, a meno che il gesto sia abbastanza largo da aprire o eliminare.
+      if (e.dir === 'Left' || e.dir === 'Right' || crossed) cancelHintRef.current?.()
       if (crossed && !thresholdTriggered.current) {
         thresholdTriggered.current = true
         triggerHaptic('nudge')

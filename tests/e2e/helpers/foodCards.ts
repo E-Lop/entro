@@ -17,8 +17,17 @@ export const fullEdit = (page: Page) => page.getByRole('button', { name: 'Modifi
  * Utente nuovo con `count` alimenti, e la dashboard aperta. Gli alimenti di
  * `seedFoods` scadono lo stesso giorno e l'ordine in lista sarebbe casuale: qui
  * ognuno ha la sua data, quindi la card 0 è la prima.
+ *
+ * Il suggerimento animato è spento, perché sposta la prima card mentre il test la
+ * tocca: `swipeHint` lo lascia acceso, come la prima volta che si usa l'app.
  */
-export async function openDashboardWithFoods(page: Page, email: string, count: number, quantity: number) {
+export async function openDashboardWithFoods(
+  page: Page,
+  email: string,
+  count: number,
+  quantity: number,
+  { swipeHint = false } = {},
+) {
   const { id: userId } = await createE2EUser(email, E2E_PASSWORD)
   await seedFoods(await createListForUser(userId), userId, count)
   for (let index = 0; index < count; index++) {
@@ -31,8 +40,9 @@ export async function openDashboardWithFoods(page: Page, email: string, count: n
     expect(error ?? data?.length).toBe(1)
   }
 
-  // Il suggerimento animato sposta la prima card mentre il test la tocca.
-  await page.addInitScript(() => localStorage.setItem('entro_hasSeenSwipeAnimation', 'true'))
+  if (!swipeHint) {
+    await page.addInitScript(() => localStorage.setItem('entro_hasSeenSwipeAnimation', 'true'))
+  }
   await page.goto('/login')
   await page.getByLabel('Email').fill(email)
   await page.locator('input[name="password"]').fill(E2E_PASSWORD)

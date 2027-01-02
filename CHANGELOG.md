@@ -5,6 +5,11 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.14] - 2027-01-02
+
+### Fixed
+- **Al primo utilizzo il suggerimento dello swipe non sposta più una card che stai usando** ([#345](https://github.com/E-Lop/entro/issues/345)). Due secondi dopo la comparsa della lista la prima card fa un piccolo movimento. Lo faceva anche se l'avevi già aperta, e tornava chiusa sopra l'editor della quantità. Ora il primo swipe sulla card lo annulla, e da lì in poi vale come visto.
+
 ## [1.25.13] - 2027-01-02
 
 ### Fixed
@@ -1596,7 +1601,8 @@ Lancio pubblico di Entro su LinkedIn.
 - Sistema di autenticazione Supabase completo
 - CRUD completo gestione alimenti con React Query
 
-[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.13...HEAD
+[Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.14...HEAD
+[1.25.14]: https://github.com/E-Lop/entro/compare/v1.25.13...v1.25.14
 [1.25.13]: https://github.com/E-Lop/entro/compare/v1.25.12...v1.25.13
 [1.25.12]: https://github.com/E-Lop/entro/compare/v1.25.11...v1.25.12
 [1.25.11]: https://github.com/E-Lop/entro/compare/v1.25.10...v1.25.11
