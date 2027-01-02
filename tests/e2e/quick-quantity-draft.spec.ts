@@ -298,3 +298,32 @@ test('rifiutate due modifiche di fila, la card torna alla quantità del database
   await expectStoredQuantity(START + 1)
   await expect(editor(START + 1)).toBeVisible()
 })
+
+/**
+ * Dopo un salvataggio riuscito l'editor restava sul proprio numero anche se un altro
+ * dispositivo lo cambiava: «+» partiva da lì, e l'altro valore andava perso (#348).
+ * Qui Realtime è acceso, ed è lui a portare il cambiamento.
+ */
+test('con l’editor aperto, una quantità cambiata altrove si vede e «+» parte da quella', async ({ page }) => {
+  const editor = (quantity: number) =>
+    page.getByRole('button', { name: `Quantità: ${quantity} confezioni. Tocca per modificare` })
+  const plus = page.getByRole('button', { name: 'Aumenta quantità' })
+
+  await plus.tap()
+  await expectStoredQuantity(START + 1)
+  await expect(editor(START + 1)).toBeVisible()
+
+  // Si ripete: per 2 secondi dopo un salvataggio proprio l'app ignora gli eventi di
+  // quell'alimento, e il canale può non essere ancora collegato.
+  let elsewhere = 20
+  await expect(async () => {
+    elsewhere++
+    const { error } = await adminClient.from('foods').update({ quantity: elsewhere }).eq('user_id', userId).eq('name', TARGET)
+    expect(error).toBeNull()
+    await expect(editor(elsewhere)).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
+
+  await plus.tap()
+  await expect(editor(elsewhere + 1)).toBeVisible()
+  await expectStoredQuantity(elsewhere + 1)
+})
