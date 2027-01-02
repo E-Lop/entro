@@ -5,6 +5,11 @@ Tutte le modifiche rilevanti al progetto Entro sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 e il progetto aderisce al [Semantic Versioning](https://semver.org/lang/it/).
 
+## [1.25.13] - 2027-01-02
+
+### Fixed
+- **Con la card aperta, la quantità segue ciò che cambia su un altro dispositivo** ([#348](https://github.com/E-Lop/entro/issues/348)). Dopo un tuo salvataggio l'editor restava fermo sul tuo numero finché non chiudevi la card: «+» e «−» partivano da lì, e la quantità scritta da un altro membro andava persa. Ciò che stai scrivendo, o che non è ancora salvato, resta tuo.
+
 ## [1.25.12] - 2027-01-02
 
 ### Fixed
@@ -1592,6 +1597,7 @@ Lancio pubblico di Entro su LinkedIn.
 - CRUD completo gestione alimenti con React Query
 
 [Unreleased]: https://github.com/E-Lop/entro/compare/v1.25.12...HEAD
+[1.25.13]: https://github.com/E-Lop/entro/compare/v1.25.12...v1.25.13
 [1.25.12]: https://github.com/E-Lop/entro/compare/v1.25.11...v1.25.12
 [1.25.11]: https://github.com/E-Lop/entro/compare/v1.25.10...v1.25.11
 [1.25.10]: https://github.com/E-Lop/entro/compare/v1.25.9...v1.25.10
